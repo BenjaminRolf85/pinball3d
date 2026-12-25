@@ -114,7 +114,7 @@ const PLACE = {
       col+=mix(vec3(1.0,0.62,0.25),uB*1.3,step(0.7,hash(id+9.0)))*lit*0.075*(0.4+0.6*hash(floor(f*9.0)+id));
       col+=vec3(1.0,0.55,0.18)*street*0.045;
       float car=smoothstep(0.045,0.0,abs(f.x-0.015))*smoothstep(0.93,1.0,fract(q.y*1.3-uTime*0.35*(hash(vec2(id.x,1.0))>0.5?1.0:-1.0)+hash(vec2(id.x,6.0)))); col+=vec3(1.0,0.9,0.7)*car*0.35;
-      float burn=smoothstep(0.80,0.99,noise(p*5.5+11.0)); col+=vec3(1.0,0.36,0.08)*burn*0.12*(0.7+0.3*sin(uTime*7.0+p.x*20.0));
+      float bf=step(0.90,hash(id+21.0)); vec2 fv=f-0.5; col+=vec3(1.0,0.40,0.09)*bf*(exp(-dot(fv,fv)*70.0)*0.5+exp(-dot(fv,fv)*12.0)*0.10)*(0.75+0.25*sin(uTime*8.0+hash(id)*40.0));
       float ring=mod(uTime*0.42,3.6); col+=uA*0.11*smoothstep(0.05,0.0,abs(r-ring))*exp(-r*0.55);`,
     wall: `
       // stars, two far saucers, a broken skyline

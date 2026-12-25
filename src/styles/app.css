@@ -230,7 +230,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start; /* auto margins place the blocks; a tall menu scrolls instead of losing its top */
   gap: var(--sp-5);
   padding-block: var(--sp-6);
   padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
@@ -239,7 +239,8 @@ body {
   overflow-y: auto;
   animation: screen-in var(--t-med) var(--ease);
 }
-.screen--solid { background: var(--scrim); justify-content: center; }
+.screen--solid { background: var(--scrim); }
+.screen--solid > .plate { margin-block: auto; }
 @keyframes screen-in { from { opacity: 0; transform: translateY(var(--sp-3)); } }
 
 .title-block {
@@ -356,7 +357,18 @@ body {
 .table-card--rotor .table-card__name { font-family: var(--font-display-rotor); }
 .table-card--alien .table-card__name { font-family: var(--font-display-alien); font-size: var(--fs-md); letter-spacing: 0.02em; }
 .table-card__tag { font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-dim); }
-@media (max-width: 30rem) { .tables { grid-template-columns: minmax(0, 1fr); } }
+/* phones held upright: one row of names (the line above the logo says what the chosen table is about) */
+@media (max-width: 40rem) and (orientation: portrait) {
+  .table-card { min-height: var(--touch); align-items: center; padding: var(--sp-1); }
+  .table-card__name, .table-card--alien .table-card__name { font-size: clamp(0.6875rem, 3.35vw, var(--fs-md)); letter-spacing: 0; overflow-wrap: normal; white-space: nowrap; }
+  .table-card__tag { display: none; }
+  .eyebrow { font-size: var(--fs-xs); letter-spacing: 0.2em; text-indent: 0.2em; text-wrap: balance; }
+  .app[data-state="start"] .hud-actions { visibility: hidden; } /* the menu has its own switch, the logo needs the room */
+}
+@media (max-width: 21rem) {
+  .tables { grid-template-columns: minmax(0, 1fr); }
+  .table-card__name, .table-card--alien .table-card__name { font-size: var(--fs-md); }
+}
 .btn {
   flex: 1 1 8rem;
   min-height: var(--touch);
@@ -526,13 +538,15 @@ body {
 .loading__bar i { display: block; height: 100%; width: calc(var(--progress, 0) * 100%); background: linear-gradient(90deg, var(--c-blood), var(--accent), var(--accent-hot)); transition: width var(--t-med) var(--ease); }
 
 @media (min-width: 56rem) and (min-height: 34rem) {
-  .screen { justify-content: center; }
   .screen:not(.screen--solid) { align-items: flex-start; padding-left: max(var(--sp-7), env(safe-area-inset-left, 0px)); background: linear-gradient(90deg, var(--scrim) 0%, transparent 62%); }
-  .title-block { margin: 0; align-items: flex-start; text-align: left; }
+  .title-block { margin: auto 0 0; align-items: flex-start; text-align: left; }
+  .title-block + .plate { margin-bottom: auto; }
   .logo { font-size: clamp(3rem, 6.5vw, 6rem); }
 }
 @media (max-width: 40rem) {
+  .screen { gap: var(--sp-4); padding-block: var(--sp-4); }
   .plate { padding: var(--sp-4); gap: var(--sp-3); }
+  .title-block { margin-top: var(--sp-2); }
 }
 /* short landscape screens (phones held sideways): scoreboard moves into the corner */
 @media (max-height: 34rem) and (orientation: landscape) {
@@ -541,6 +555,7 @@ body {
   .dmd::after { inset: var(--sp-1); }
   .hud .icon-btn { grid-row: 1; }
   .hud-actions { grid-row: 1; grid-column: 4; }
+  .app[data-state="start"] .hud-actions { visibility: hidden; }
   /* nothing may cover the flippers: nudging moves into the corner below the other buttons */
   .nudge-btn { left: auto; right: max(var(--gutter), env(safe-area-inset-right, 0px)); bottom: auto; top: calc(3 * var(--sp-2) + 2 * var(--touch)); transform: none; width: var(--touch); padding: 0; justify-content: center; }
   .nudge-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -550,6 +565,10 @@ body {
   .logo { font-size: var(--fs-2xl); }
   .plate { width: min(52%, var(--measure)); max-height: 100%; overflow-y: auto; padding: var(--sp-3); gap: var(--sp-2); }
   .btn--primary { min-height: var(--touch); font-size: var(--fs-lg); }
+  /* three narrow cards side by side: names stay on one line, the description gives way */
+  .table-card { min-height: var(--touch); padding: var(--sp-2); }
+  .table-card__name, .table-card--alien .table-card__name { font-size: var(--fs-sm); overflow-wrap: normal; white-space: nowrap; }
+  .table-card__tag { display: none; }
   .touch-hints { padding-block: var(--sp-3); }
 }
 @media (prefers-reduced-motion: reduce) {

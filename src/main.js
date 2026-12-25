@@ -711,9 +711,9 @@ function paintFace(name, imgs) {
     c.strokeStyle = '#5a4a24'; c.lineWidth = 5; c.strokeRect(x0 + 3, y0 + 3, w - 6, h - 6);
     c.fillStyle = '#2a2410'; c.font = "30px 'Black Ops One', Impact, sans-serif";
     c.fillText(t('goalsTitle'), x0 + w / 2, y0 + 26);
-    c.textAlign = 'left'; c.font = "700 25px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+    c.textAlign = 'left'; c.font = "700 24px 'Barlow Condensed', 'Arial Narrow', sans-serif";
     (t('goals') || []).forEach((txt, i) => {
-      const y = y0 + 58 + i * 27;
+      const y = y0 + 55 + i * 26;
       c.fillStyle = '#e09a1a'; c.beginPath(); c.arc(x0 + 26, y, 9, 0, Math.PI * 2); c.fill();
       c.strokeStyle = '#2a2410'; c.lineWidth = 2; c.stroke();
       c.fillStyle = '#2a2410'; c.fillText(txt, x0 + 46, y + 1);
@@ -754,8 +754,8 @@ function paintAlienFace(name, c, cv) {
     c.globalCompositeOperation = 'lighter'; c.lineWidth = 3;
     for (const [x0, x1] of [[120, 300], [880, 700], [260, 430]]) { c.strokeStyle = cyan; c.beginPath(); c.moveTo(x0, 520); c.lineTo(x1, 175); c.stroke(); }
     c.globalCompositeOperation = 'source-over';
-    title(512, 78, 92);
-    c.font = "700 36px 'Barlow Condensed', 'Arial Narrow', sans-serif"; c.fillStyle = cyan; c.fillText(t('d_credits')[1], 512, 140);
+    title(512, 122, 84); // low enough to stay clear of the scoreboard on phones
+    c.font = "700 32px 'Barlow Condensed', 'Arial Narrow', sans-serif"; c.fillStyle = cyan; c.fillText(t('d_credits')[1], 512, 180);
     return cv;
   }
   // apron card: 472 x 60 mm plane
@@ -771,9 +771,9 @@ function paintAlienFace(name, c, cv) {
   c.strokeStyle = acid; c.lineWidth = 4; c.strokeRect(x0 + 3, y0 + 3, w - 6, h - 6);
   c.fillStyle = acid; c.font = "900 28px 'Orbitron', 'Arial Black', sans-serif"; c.textAlign = 'center';
   c.fillText(t('goalsTitle'), x0 + w / 2, y0 + 26);
-  c.textAlign = 'left'; c.font = "700 25px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+  c.textAlign = 'left'; c.font = "700 24px 'Barlow Condensed', 'Arial Narrow', sans-serif";
   (t('goals') || []).forEach((txt, i) => {
-    const y = y0 + 58 + i * 27;
+    const y = y0 + 55 + i * 26;
     c.fillStyle = cyan; c.beginPath(); c.arc(x0 + 26, y, 8, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#e6e9ff'; c.fillText(txt, x0 + 46, y + 1);
   });

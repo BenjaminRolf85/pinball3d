@@ -96,6 +96,7 @@ npm run serve
 | `TABLE=alien node tools/stuck.mjs` | Stellen, an denen die Kugel liegen bleibt |
 | `node tools/physics-test.mjs --map` | Kugelphysik in Messwerten: Rollen, Abprall, Zielkurve der Flipper, Fangen, nichts verlässt den Tisch |
 | `TABLE=riff node tools/shots.mjs` | Welcher Schuss ist von welchem Flipper mit wie viel Millisekunden Timing machbar |
+| `node tools/tilt-test.mjs` | Ein Tilt beendet die Kugel in jeder Lage: Multiball, Solo, Flug, Tunnel, Mutterschiff |
 | `node tools/e2e.mjs alien` | Browser-Test mit echter Grafik, Eingaben und Bot |
 | `node tools/xr-test.mjs alien` | Mixed Reality mit emulierter Meta Quest 3 (IWER): Sitzung, Controller, Beenden |
 | `node tools/shot.mjs build/shots alien-play` | Screenshot einer Szene |

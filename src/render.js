@@ -719,6 +719,9 @@ export class Renderer {
     this.camPlay = views[this.view] || views.player;
     const attPts = [V(-hw, 0.04, 0.6), V(hw, 0.04, 0.6), V(-hw, 0.38, -0.57), V(hw, 0.38, -0.57), V(-hw, 0, -0.56), V(hw, 0, -0.56)];
     this.camAttract = fitOne(portrait ? 50 : 36 - wide * 8, attPts, portrait ? 1.12 : 0.9);
+    // the menu sits on the left of large screens and on the right of phones held sideways: show the machine in the free half
+    const dx = this._w >= 896 && h >= 544 ? -0.4 : aspect > 1.2 ? 0.3 : 0;
+    this.camAttract.pos.x += dx; this.camAttract.tgt.x += dx;
   }
 
   setView(v) {

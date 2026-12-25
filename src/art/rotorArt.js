@@ -274,6 +274,6 @@ export function paintRotor(hp, layout) {
   label('ORBIT', 398, 440, 10, sky, 84, 'ui');
   label('MEKONG', 262, 880, 8, '#a9d6c8', -36, 'display', 0.8);
   label(T.lock, 240, 660, 7, '#9cff7a', 0, 'ui', 0.85);
-  label(T.bonus, 240, 210, 7, bone, 0, 'ui', 0.8);
+  label(T.bonus, 240, 199, 6.5, bone, 0, 'ui', 0.8); // below the captions of the inserts
   label(T.again, 240, 158, 6.5, bone, 0, 'ui', 0.8);
 }

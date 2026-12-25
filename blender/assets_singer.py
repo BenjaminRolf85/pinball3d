@@ -241,8 +241,8 @@ def belt(P):
     return d
 
 
-SKIRT = [(0.0, 7.75, 6.05, 82.6), (0.1, 9.2, 7.4, 79.8), (0.25, 12.0, 9.7, 74.6), (0.42, 14.5, 11.9, 67.5), (0.62, 17.2, 14.3, 58.6), (0.82, 19.9, 16.7, 49.6), (0.93, 21.3, 18.0, 45.0), (1.0, 22.2, 18.8, 42.2)]
-FLARE = [(0.0, 7.75, 6.05, 82.6), (0.1, 9.9, 8.0, 80.6), (0.25, 15.4, 12.8, 77.2), (0.42, 21.6, 18.2, 72.6), (0.62, 28.0, 23.8, 66.4), (0.82, 32.4, 27.6, 58.4), (0.93, 33.8, 28.9, 53.4), (1.0, 34.0, 29.1, 50.4)]
+SKIRT = [(0.0, 7.75, 6.05, 82.6), (0.12, 9.2, 7.4, 79.8), (0.30, 12.0, 9.7, 74.6), (0.51, 14.5, 11.9, 67.5), (0.76, 17.3, 14.4, 58.6), (0.92, 19.3, 16.2, 52.4), (1.0, 20.2, 17.0, 49.6)]
+FLARE = [(0.0, 7.75, 6.05, 82.6), (0.12, 10.2, 8.3, 80.6), (0.30, 16.2, 13.5, 77.0), (0.51, 22.8, 19.3, 71.8), (0.76, 29.4, 25.0, 64.0), (0.92, 32.4, 27.6, 57.4), (1.0, 33.0, 28.2, 54.2)]
 
 
 def skirt(B, flare):
@@ -284,7 +284,7 @@ def skirt(B, flare):
 
 
 # ------------------------------------------------------------------------------ head
-HEAD_ROT = np.array((Matrix.Rotation(math.radians(-13), 3, 'Z') @ Matrix.Rotation(math.radians(-8), 3, 'Y') @ Matrix.Rotation(math.radians(-5), 3, 'X')))
+HEAD_ROT = np.array((Matrix.Rotation(math.radians(-13), 3, 'Z') @ Matrix.Rotation(math.radians(-8), 3, 'Y') @ Matrix.Rotation(math.radians(-17), 3, 'X')))  # chin up: the player looks down at her
 
 
 def face(q):
@@ -390,9 +390,12 @@ def make_singer(name="roxy"):
     key.value = 0.0
     A._remove(fl)
 
-    # torso with bodice, belt and the left arm that holds the dress
+    # torso with bodice, belt and both arms: the left one holds the dress, the right one touches her hair
     Tb = Builder()
-    Tb.add(sculpt(lambda P: smin(np.maximum(torso(P), 80 - P[:, 2]), arm(P, **ARM_L), 1.6), (-16, -14, 72), (22, 9, 114.5), 0.40, 3000), "singer_skin")
+    Tb.add(sculpt(lambda P: smin(smin(np.maximum(torso(P), 80 - P[:, 2]), arm(P, **ARM_L), 1.6), arm(P, **ARM_R), 1.6), (-27, -14, 72), (22, 9, 132), 0.34, 4700), "singer_skin")
+    c = Vector(ARM_R["wr"]) + (Vector(ARM_R["el"]) - Vector(ARM_R["wr"])).normalized() * 1.6
+    ax = (Vector(ARM_R["el"]) - Vector(ARM_R["wr"])).normalized()
+    Tb.torus(1.55, 0.34, "stage_brass", segs=20, sides=6, M=T(*c) @ A._aim(ax))
     Tb.add(sculpt(bodice, (-12, -10, 81.5), (12, 9, 112.5), 0.28, 4200), "singer_dress")
     Tb.add(sculpt(belt, (-11, -9, 80.4), (12, 9, 88.5), 0.28, 1300), "singer_dress")
     tor = part(Tb, name + "_torso", WAIST, root)
@@ -420,12 +423,6 @@ def make_singer(name="roxy"):
         H.sphere(0.78, tuple(c + Vector((0, -0.1, -1.4))), "white_plastic", u=10, v=8)
     part(H, name + "_head", NECK, tor, WAIST, sharp=75)
 
-    Ar = Builder()
-    Ar.add(sculpt(lambda P: arm(P, **ARM_R), (-27, -7, 100), (-3, 7, 132), 0.30, 1500), "singer_skin")
-    c = Vector(ARM_R["wr"]) + (Vector(ARM_R["el"]) - Vector(ARM_R["wr"])).normalized() * 1.6
-    ax = (Vector(ARM_R["el"]) - Vector(ARM_R["wr"])).normalized()
-    Ar.torus(1.55, 0.34, "stage_brass", segs=20, sides=6, M=T(*c) @ A._aim(ax))
-    part(Ar, name + "_arm_R", tuple(SH_R), tor, WAIST)
     return root
 
 

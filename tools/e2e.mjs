@@ -27,6 +27,18 @@ await page.tap('#btn-help'); check('help opens', await page.isVisible('#screen-h
 check('help has rules', (await page.locator('#help-rules li').count()) === ({ rotor: 9, alien: 8 }[TABLE] || 12));
 await page.tap('#btn-help-back');
 await page.tap('#btn-finds'); check('discoveries screen lists six', (await page.locator('#finds-list li').count()) === 6); await page.tap('#btn-finds-back');
+// start menu at the sizes phones really leave between their browser bars: nothing cut off at the top,
+// table picker, names and start button visible without scrolling
+for (const [w, h] of [[390, 664], [375, 553], [360, 640], [844, 340]]) {
+  await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150);
+  const m = await page.evaluate(() => {
+    const q = (s) => document.querySelector(s).getBoundingClientRect(), land = innerWidth > innerHeight, scr = document.getElementById('screen-start');
+    return { top: scr.scrollTop === 0 && q('.eyebrow').top >= (land ? 0 : q('.dmd').bottom), cards: q('#table-riff').top >= (land ? 0 : q('.dmd').bottom) && q('#table-alien').bottom <= innerHeight, play: q('#btn-play').bottom <= innerHeight,
+      names: [...document.querySelectorAll('.table-card__name')].every((e) => e.scrollWidth <= e.parentElement.clientWidth) };
+  });
+  check(`start menu fits ${w}x${h}`, m.top && m.cards && m.play && m.names, JSON.stringify(m));
+}
+await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
 await page.tap('#btn-play');
 await page.waitForTimeout(600);
 check('game started', await page.evaluate(() => window.__rg.game.state === 'playing'));

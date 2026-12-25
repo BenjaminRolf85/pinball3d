@@ -855,6 +855,14 @@ def bake_occlusion():
         ao = np.maximum(0.16, (1 - 0.80 * big) * (1 - 0.60 * small))[back.ravel()]
         if re.match(r"^roxy(_|$)", o.name):
             ao = 1 - 0.5 * (1 - ao)               # skin and cloth let light through
+            nv, e = len(me.vertices), np.empty(len(me.edges) * 2, dtype=np.int64)
+            me.edges.foreach_get("vertices", e)
+            a, b2 = e[0::2], e[1::2]
+            val = np.bincount(vi, ao, nv) / np.maximum(np.bincount(vi, minlength=nv), 1)
+            deg = np.maximum(np.bincount(e, minlength=nv), 1)
+            for _ in range(6):                    # soft shading instead of blotches where cloth meets skin
+                val = 0.4 * val + 0.6 * (np.bincount(a, val[b2], nv) + np.bincount(b2, val[a], nv)) / deg
+            ao = val[vi]
         v = 1 - w * (1 - ao)
         attr = me.color_attributes.new(name="AO", type='BYTE_COLOR', domain='CORNER')
         attr.data.foreach_set("color_srgb", np.stack([v, v, v, np.ones(n)], axis=1).ravel().astype(np.float32))

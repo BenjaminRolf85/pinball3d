@@ -51,7 +51,7 @@ const FLIGHT = "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;b.inShoot
 const WAVE = (n) => `const g=rg.game;rg.renderer.camMix=1;g.waveIdx=${n};g.wave=null;g._startWave();`;
 const BALL = (p) => play(p, 0.02, "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;g.phys.placeBall(b,240,330);b.inShooter=false;").then(() => cam(p, [-0.01, 0.10, 0.31], [-0.02, 0.012, 0.21]));
 const S = {
-  'desk-start': () => run('desk-start', desk, async () => {}),
+  'desk-start': () => run('desk-start', desk, (p) => p.evaluate(() => { window.__rgFreeze = true; window.__rg.advance(3); })),
   'phone-start': () => run('phone-start', phone, async () => {}),
   'phone-play': () => run('phone-play', phone, (p) => play(p, 3)),
   'desk-play': () => run('desk-play', desk, (p) => play(p, 3)),
@@ -59,12 +59,13 @@ const S = {
   'phone-multi': () => run('phone-multi', phone, (p) => play(p, 2.2, 'rg.game.locks=2; rg.game.lockLit=true; const b=rg.game.phys.balls[0]; b.x=0.24; b.y=0.5; b.vx=0; b.vy=1.5;')),
   'phone-help': () => run('phone-help', phone, async (p) => { await p.click('#btn-help'); await p.waitForTimeout(400); }),
   'phone-over': () => run('phone-over', phone, async (p) => { await p.evaluate(() => { const g = window.__rg.game; window.__rg.startGame(); g.score = 1234560; g.ball = 3; for (const b of [...g.phys.balls]) g.phys.removeBall(b); g._gameOver(); }); await p.waitForTimeout(3200); }),
+  'land-start': () => run('land-start', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }, (p) => p.evaluate(() => { window.__rgFreeze = true; window.__rg.advance(3); })),
   'land-play': () => run('land-play', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, (p) => play(p, 3)),
   'desk-top': () => run('desk-top', desk, async (p) => { await p.evaluate(() => { const r = window.__rg.renderer; window.__rg.startGame(); r.camPlay.pos.set(0, 2.6, 0.02); r.camPlay.tgt.set(0, 0, 0); r.camMix = 1; }); await p.waitForTimeout(2500); }),
   'desk-close': () => run('desk-close', desk, async (p) => { await p.evaluate(() => { const r = window.__rg.renderer; window.__rg.startGame(); r.camPlay.pos.set(-0.02, 0.55, 0.42); r.camPlay.tgt.set(-0.02, 0.04, -0.12); r.camMix = 1; }); await p.waitForTimeout(2500); }),
   'desk-roxy': () => run('desk-roxy', desk, async (p) => { await p.evaluate(() => { const r = window.__rg.renderer; window.__rg.startGame(); r.camPlay.pos.set(-0.1, 0.42, 0.28); r.camPlay.tgt.set(-0.1, 0.07, -0.1); r.camMix = 1; }); await p.waitForTimeout(1800); await p.evaluate(() => { window.__rg.renderer.roxyLaugh(true); }); await p.waitForTimeout(700); }),
   'desk-roxy0': () => run('desk-roxy0', desk, async (p) => { await p.evaluate(() => { const r = window.__rg.renderer; window.__rg.startGame(); r.camPlay.pos.set(-0.1, 0.42, 0.28); r.camPlay.tgt.set(-0.1, 0.07, -0.1); r.camMix = 1; }); await p.waitForTimeout(2200); }),
-  'rotor-start': () => run('rotor-start', desk, async () => {}, 'rotor'),
+  'rotor-start': () => run('rotor-start', desk, (p) => p.evaluate(() => { window.__rgFreeze = true; window.__rg.advance(3); }), 'rotor'),
   'rotor-phone-start': () => run('rotor-phone-start', phone, async () => {}, 'rotor'),
   'rotor-phone-play': () => run('rotor-phone-play', phone, (p) => play(p, 3), 'rotor'),
   'rotor-play': () => run('rotor-play', desk, (p) => play(p, 3), 'rotor'),
@@ -97,7 +98,7 @@ const S = {
   'view-player': () => run('view-player', desk, (p) => play(p, 3, 'rg.renderer.camMix = 1;')),
   'phone-view-player': () => run('phone-view-player', phone, (p) => play(p, 3, 'rg.renderer.camMix = 1;')),
   'land-view-player': () => run('land-view-player', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, (p) => play(p, 3, 'rg.renderer.camMix = 1;')),
-  'alien-start': () => run('alien-start', desk, async () => {}, 'alien'),
+  'alien-start': () => run('alien-start', desk, (p) => p.evaluate(() => { window.__rgFreeze = true; window.__rg.advance(3); }), 'alien'),
   'alien-play': () => run('alien-play', desk, (p) => play(p, 3, 'rg.renderer.camMix = 1;'), 'alien'),
   'alien-phone-start': () => run('alien-phone-start', phone, async () => {}, 'alien'),
   'alien-phone-play': () => run('alien-phone-play', phone, (p) => play(p, 3, 'rg.renderer.camMix = 1;'), 'alien'),
