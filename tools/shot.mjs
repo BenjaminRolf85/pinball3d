@@ -1,5 +1,5 @@
 // Screenshots of the running game in headless Chromium (software WebGL).
-// usage: node tools/shot.mjs <outDir> [scenario,...]
+// usage: node tools/shot.mjs <outDir> [scenario,...]   (SHOT_LANG=de-DE for the German texts)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,7 +13,7 @@ await new Promise((r) => setTimeout(r, 500));
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
 const logs = [];
 async function run(name, ctxOpts, fn, table = 'riff') {
-  const ctx = await browser.newContext(ctxOpts);
+  const ctx = await browser.newContext({ locale: process.env.SHOT_LANG || 'en-US', ...ctxOpts });
   const page = await ctx.newPage();
   await page.addInitScript((tb) => { window.name = `rgTable=${tb}`; }, table);
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') logs.push(`[${name}] ${m.type()}: ${m.text()}`); });

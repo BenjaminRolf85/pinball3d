@@ -10,7 +10,7 @@ import { cssColor, rng } from '../playfieldArt.js';
 
 const TXT = {
   de: {
-    title: 'ERDABWEHR', subtitle: 'VERTEIDIGT DIE ERDE',
+    title: 'ERDABWEHR', subtitle: 'VERTEIDIGE DIE ERDE',
     beam: 'STRAHLENFELD', ship: 'MUTTERSCHIFF', tank: 'GESCHÜTZ', cells: 'REAKTOR', line: 'VERTEIDIGUNGSLINIE', portal: 'PORTAL',
     robot: 'ROBOTER', waves: 'WELLEN', waveNames: ['SCHWARM', 'TRUPPEN', 'ROBOTER', 'ARMADA', 'MUTTERSCHIFF'],
     energy: 'ENERGIE', overload: 'ÜBERLADUNG', bonus: 'BONUS', multiplier: 'MULTIPLIKATOR', again: 'NOCHMAL',
