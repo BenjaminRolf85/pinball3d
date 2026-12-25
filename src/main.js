@@ -20,6 +20,7 @@ import { drawUSFlag, drawStar } from './art/rotorArt.js';
 import { alienFx } from './render-alien.js';
 import { createXR } from './xr.js';
 import { FindTracker, findIds } from './finds.js';
+import { flakBurst } from './render-rotor.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -281,6 +282,23 @@ const SFX_MAP = TABLE.id === 'rotor' ? { flame: 'smoke', thunder: 'thunder' } : 
 function sfxT(name, o) { const m = SFX_MAP[name] || name; return audio.sfx(m, o) || (m !== name && audio.sfx(name, o)); }
 // Vietnam combat soundscape: layered on top of the shared pinball sounds (ROTORSTURM only)
 let popCount = 0;
+function rotorDirect(e) {
+  const R = renderer, S = (n, o) => audio.sfx(n, o);
+  switch (e.type) {
+    case 'splash': S('splash'); R.sparks(e.x, e.y, { count: 8, h: 0.006, color: R.colors.white }); return true;
+    case 'boatHit': S('gunshot', { distance: 0.2 }); if (R.rescue) R.rescue.rock.fill(0.7); R.sparks(e.x, e.y, { count: 10, h: 0.015, color: R.colors.amber }); return true;
+    case 'boatTaken': S('explosion', { size: 0.5 }); S('splash'); R.sparks(e.x, e.y, { count: 26, h: 0.015, color: R.colors.orange }); R.shake(0.3); vib(40); popup(`+${fmtNum(e.points)}`, e.x, e.y); return true;
+    case 'flightStart': S('winch'); S('heliFlyby'); R.flashLamps(1); vib([20, 30, 20]); return true;
+    case 'rescue': S('bugle'); S('laneComplete'); R.flashLamps(0.6); vib(25); popup(`+${fmtNum(e.points)}`, e.x, e.y); return true;
+    case 'flak': S('explosion', { size: e.hit ? 0.6 : 0.3 }); flakBurst(R, e); if (e.hit) { R.shake(0.5); vib([40, 20, 60]); } return true;
+    case 'flightHome': S('radio'); return true;
+    case 'flightDone': S('jackpot'); S('bugle'); R.flames(1.4, 1); R.flashLamps(2); vib([40, 40, 80]); return true;
+    case 'flightFail': S('radio'); R.dim(0.5); return true;
+    case 'dustoff': S('heliFlyby'); S('winch'); R.shake(0.2); vib(30); return true;
+    default: return false;
+  }
+}
+
 function rotorSound(e) {
   const S = (n, o) => audio.sfx(n, o);
   switch (e.type) {
@@ -325,7 +343,24 @@ function riffDirect(e) {
   const R = renderer;
   if (e.type === 'scoopEnter') { audio.sfx('skullEat'); R.sparks(layout.backstage.x / 1000, layout.backstage.y / 1000, { count: 12, color: R.colors.red, h: 0.02 }); R.shake(0.2); vib(20); return true; }
   if (e.type === 'scoopEject') { audio.sfx('skullEject'); R.flames(0.4, 0.6); return true; }
-  return false;
+  const X = R.concert;
+  switch (e.type) {
+    case 'soloStart': audio.sfx('powerChord'); audio.sfx('cheer'); R.trussShow?.(-1, 12); return true;
+    case 'soloBeat': audio.sfx(e.n % 2 ? 'clap' : 'soloMute'); if (X) X.beat = 1; R.beat('kick'); return true;
+    case 'soloHit': {
+      audio.sfx('soloNote', { step: e.step }); if (X) X.flash[e.side] = 1; vib(8);
+      const q = layout.solo[e.side][1]; R.sparks(q[0] / 1000, q[1] / 1000, { count: e.perfect ? 9 : 4, h: 0.012, color: e.side === 'L' ? R.colors.orange : R.colors.blue });
+      if (e.streak % 8 === 0) { audio.sfx('cheer'); R.flames(0.4, 0.7); popup(`${e.streak}x`, q[0] / 1000, q[1] / 1000 + 0.05, true); }
+      return true;
+    }
+    case 'soloMiss': if (X) X.miss[e.side] = 1; if (e.early) audio.sfx('soloMute'); return true;
+    case 'soloEnd': audio.sfx(e.k >= 0.6 ? 'jackpot' : 'bankComplete'); audio.sfx('cheer'); if (e.k >= 0.9) { R.discoParty(16); R.flames(1.8, 1.1); R.flashLamps(2); } return true;
+    case 'surfStart': audio.sfx('cheer'); audio.sfx('kickback'); vib(30); R.shake(0.2); return true;
+    case 'surfBeat': audio.sfx('clap'); if (R.extras) R.extras.clap = 1; return true;
+    case 'surfClap': audio.sfx(e.ok ? 'rollover' : 'tiltWarning'); if (e.ok) { vib(8); R.flashLamps(0.3); } return true;
+    case 'surfEnd': audio.sfx('cheer'); popup(`+${fmtNum(e.points)}`, 0.24, 0.93); return true;
+    default: return false;
+  }
 }
 
 // ERDABWEHR: lasers, the tractor beam, the robot and the tank. Returns true when the event is fully handled.
@@ -337,27 +372,32 @@ function alienDirect(e) {
   switch (e.type) {
     case 'bumper': if (Math.random() < 0.3) S('rayGun'); return false;
     case 'sling': if (Math.random() < 0.4) S('laser'); return false;
-    case 'dropTarget': S('alienScreech'); return false;
     case 'standup': S('shield'); return false;
-    case 'orbit': S('ufoPass'); return false;
-    case 'rampEnter': S('laser'); return false;
-    case 'rampDone': S('laserBig'); R.strike('teslaR', 'ship', { dur: 0.3 }); return false;
-    case 'spinner': S('turret'); return false;
+    case 'invaderDown':
+      S(e.kind === 1 ? 'alienScreech' : 'explosion', { size: 0.3 }); if (e.chain > 2) S('laser');
+      R.sparks(e.x, e.y, { count: 20, h: 0.02, color: e.kind === 1 ? R.colors.green : R.colors.orange }); R.shake(0.1); vib(12);
+      popup(e.chain > 1 ? `${e.chain}x ${fmtNum(e.points)}` : `+${fmtNum(e.points)}`, e.x, e.y, e.chain > 3);
+      return true;
+    case 'armorHit': S('robotStep'); alienFx.armor(R, e.slot); R.sparks(e.x, e.y, { count: 7, h: 0.015, color: R.colors.white }); return true;
+    case 'march': S('robotStep'); return true;
+    case 'robotStep': S('robotStep'); R.shake(0.1); return true;
+    case 'cityHit': S('explosion', { size: 0.8 }); alienFx.shield(R, e.id); R.sparks(e.x, 0.25, { count: 26, h: 0.02, color: R.colors.red }); R.shake(0.6); flash(0.2, '--c-blood'); vib([60, 30, 60]); return true;
+    case 'shieldHit': S('shield'); alienFx.shield(R, e.id); R.sparks(e.x, e.y, { count: 14, h: 0.02, color: R.colors.blue, kind: 2 }); R.shake(0.25); vib(25); return true;
+    case 'shieldDown': S('tiltWarning'); return true;
+    case 'recharge': S('powerUp'); return true;
+    case 'portal': S('teleport'); alienFx.portal(R, e); return true;
+    case 'tankLoad': S('turret'); return true;
+    case 'tankReady': S('powerUp'); return true;
+    case 'gravity': S(e.low ? 'abduct' : 'release'); return true;
     case 'scoopEnter':
       if (e.id === 'tank') { S('turret'); R.sparks(A.tank.x / 1000, A.tank.y / 1000, { count: 10, color: R.colors.amber, h: 0.02 }); }
       else { S('teleport'); R.sparks(A.beamPad.x / 1000, A.beamPad.y / 1000, { count: 12, color: R.colors.green, h: 0.02 }); }
       R.shake(0.15); vib(18);
       return true;
     case 'scoopEject': S(e.id === 'beam' ? 'shield' : 'skullEject'); R.shake(0.12); return true;
-    case 'tankFire': S('tankShot'); alienFx.tankFire(R); flash(0.14, '--c-ember-hot'); vib(40); return true;
+    case 'tankFire': S('tankShot'); alienFx.tankFire(R, e.angle); flash(0.14, '--c-ember-hot'); vib(40); return true;
     case 'tractor': S('tractor'); alienFx.beam(R, 2); return true;
-    case 'abduct':
-      S('abduct'); alienFx.beam(R, 1.8); R.flashLamps(0.8);
-      popup(de ? 'ENTFÜHRT!' : 'ABDUCTED!', A.beamPad.x / 1000, (A.beamPad.y + 40) / 1000, true);
-      return false;
-    case 'release': S('release'); alienFx.beam(R, 1.4); return true;
     case 'laserReady': S('powerUp'); R.flashLamps(0.8); return true;
-    case 'battery': S('powerUp'); return true;
     case 'laserFire': S('laserBig'); alienFx.laserFire(R); flash(0.16, '--c-volt'); vib(30); return true;
     case 'shipHit':
       S('mothershipHit'); alienFx.shipHit(R, false); flash(0.18, '--c-volt'); vib([30, 30, 50]);
@@ -369,14 +409,13 @@ function alienDirect(e) {
       return true;
     case 'robotBash': S('robotStep'); alienFx.robotBash(R); R.sparks(e.x, e.y, { count: 8, color: R.colors.orange, h: 0.03 }); vib(12); return true;
     case 'robotDown':
-      S('robotDown'); R.sparks(A.robot.x / 1000, A.robot.y / 1000, { count: 30, color: R.colors.orange, h: 0.09 }); R.shake(0.6); R.flashLamps(1.2); flash(0.2, '--c-ember-hot'); vib([40, 40, 80]);
-      popup(`+${fmtNum(e.points)}`, A.robot.x / 1000, (A.robot.y + 60) / 1000);
+      S('robotDown'); R.sparksW(R.anchor('robot'), 30, R.colors.orange, 0); R.sparks(0.24, 0.7, { count: 8, color: R.colors.orange, h: 0.09 }); R.shake(0.6); R.flashLamps(1.2); flash(0.2, '--c-ember-hot'); vib([40, 40, 80]);
       return true;
     case 'robotUp': S('powerUp'); return true;
     case 'tunnel':
       // a shot between the robot's legs: it fires back with its arm laser
       S('robotLaser'); alienFx.robotFire(R); R.sparks(e.x, e.y, { count: 14, color: R.colors.red, h: 0.03 }); R.shake(0.2); vib(20);
-      popup(de ? 'BEINSCHUSS!' : 'LEG SHOT!', A.robot.x / 1000, (A.robot.y + 70) / 1000, true);
+      popup(de ? 'BEINSCHUSS!' : 'LEG SHOT!', e.x, e.y + 0.07, true);
       return true;
     case 'frenzy':
       S('invasionAlarm'); R.startStorm(1.8); R.flashLamps(1.5); R.shake(0.5); flash(0.2, '--c-blood');
@@ -410,7 +449,7 @@ function alienDirect(e) {
 
 function direct(e) {
   const R = renderer;
-  if (TABLE.id === 'rotor') rotorSound(e);
+  if (TABLE.id === 'rotor') { if (rotorDirect(e)) return; rotorSound(e); }
   if (TABLE.id === 'riff' && riffDirect(e)) return;
   if (TABLE.id === 'alien' && alienDirect(e)) return;
   switch (e.type) {
@@ -484,13 +523,6 @@ function direct(e) {
     case 'disc': audio.sfx(e.scratch ? 'scratch' : 'vinylSpin'); R.sparks(e.ball ? e.ball.x : 0.118, e.ball ? e.ball.y : 0.792, { count: e.scratch ? 14 : 6, color: e.scratch ? R.colors.blue : R.colors.amber, h: 0.02 }); break;
     case 'bash': audio.sfx('micBash'); R.micBash?.(); R.sparks(e.x, e.y, { count: 8, color: R.colors.white, h: 0.03 }); R.shake(0.1); vib(12); break;
     case 'scratch': audio.sfx('feedback'); audio.sfx('scratch'); R.setDiscSpin?.(-17); R.flashLamps(1); R.strike('teslaL', 'teslaR', { dur: 0.25 }); flash(0.16, '--c-volt'); vib([20, 30, 20]); break;
-    // ---- upper playfield
-    case 'deckLift': audio.sfx(TABLE.id === 'alien' ? 'tractor' : 'rampEnter'); if (TABLE.id === 'alien') alienFx.beam(R, 1.4); break;
-    case 'deckEnter': audio.sfx(TABLE.id === 'alien' ? 'teleport' : 'cheer'); R.shake(0.12); vib(18); break;
-    case 'deckTarget': audio.sfx(e.again ? 'target' : TABLE.id === 'alien' ? 'laser' : 'dropTarget'); R.sparks(e.x, e.y, { count: 10, h: layout.deck.z / 1000 + 0.02, color: TABLE.id === 'alien' ? R.colors.green : R.colors.amber }); vib(10); break;
-    case 'deckDone': audio.sfx(TABLE.id === 'alien' ? 'powerUp' : 'powerChord'); audio.sfx('cheer'); R.discoParty(16); R.flashLamps(1.6); R.shake(0.3); vib([30, 40, 60]); break;
-    case 'deckExit': audio.sfx('skullEject'); break;
-    case 'deckDrop': audio.sfx('wallHit', { velocity: 0.6 }); R.sparks(e.x, e.y, { count: 6, color: R.colors.white }); break;
     case 'scratchEnd': R.setDiscSpin?.(7); break;
     case 'songStart': audio.sfx('powerChord'); R.trussShow?.(e.idx, 4); R.flames(1.0, 1.0); sfxT('flame'); R.flashLamps(1.2); R.shake(0.4); flash(0.18, '--c-ember-hot'); vib(30); break;
     case 'songProgress': audio.sfx('target'); break;
@@ -587,7 +619,7 @@ function onGameOver(e) {
     $('over-new').hidden = !isNew;
     const st = e.stats;
     const mm = Math.floor(st.time / 60), ss = String(Math.floor(st.time % 60)).padStart(2, '0');
-    const rows = [[t('statTime'), `${mm}:${ss}`], [t('statRamps'), st.ramps], [t('statJackpots'), st.jackpots], [t('statTunnels'), st.tunnels], [t('statBumpers'), st.bumpers]];
+    const rows = [[t('statTime'), `${mm}:${ss}`], [t('statRamps'), st.invaders ?? st.ramps], [t('statJackpots'), st.jackpots], [t('statTunnels'), st.tunnels], [t('statBumpers'), st.rescued ?? st.bumpers]];
     const dl = $('over-stats'); dl.innerHTML = '';
     for (const [k, v] of rows) {
       const d = document.createElement('div');

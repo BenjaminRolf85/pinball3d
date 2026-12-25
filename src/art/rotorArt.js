@@ -235,14 +235,27 @@ export function paintRotor(hp, layout) {
   for (let y = 120; y < 760; y += 36) c.fillRect(X(498), Y(y + 14), 4 * S, 14 * S);
   c.restore();
 
-  // ---- hazard rings under the star bumpers
-  for (const b of layout.bumpers) {
-    c.save(); c.translate(X(b.x), Y(b.y));
-    for (let k = 0; k < 16; k++) {
-      c.beginPath(); c.arc(0, 0, 44 * S, (k / 16) * Math.PI * 2, ((k + 0.5) / 16) * Math.PI * 2);
-      c.lineWidth = 6 * S; c.strokeStyle = k % 2 ? 'rgba(20,20,10,0.8)' : signal; c.globalAlpha = 0.55; c.stroke();
-    }
+  // ---- the river bed: mud banks, reeds, dark water (the moving surface is drawn by the renderer)
+  for (const f of layout.flows || []) {
+    const line = () => { c.beginPath(); f.pts.forEach(([x, y], i) => (i ? c.lineTo(X(x), Y(y)) : c.moveTo(X(x), Y(y)))); };
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const [w, col] of [[f.w + 26, 'rgba(38,30,14,0.55)'], [f.w + 14, '#5a4826'], [f.w + 5, '#3a3a1c'], [f.w, '#16342e'], [f.w * 0.6, '#0f2a2a']]) { line(); c.strokeStyle = col; c.lineWidth = w * S; c.stroke(); }
+    c.lineWidth = 1.2 * S;
+    f.pts.slice(1).forEach(([x1, y1], i) => {
+      const [x0, y0] = f.pts[i], a = Math.atan2(y1 - y0, x1 - x0), n = Math.hypot(x1 - x0, y1 - y0);
+      for (let d = 0; d < n; d += 3) for (const q of [-1, 1]) {
+        if (R() < 0.35) continue;
+        const o = q * (f.w / 2 + 3 + R() * 7), x = x0 + Math.cos(a) * d - Math.sin(a) * o, y = y0 + Math.sin(a) * d + Math.cos(a) * o;
+        c.strokeStyle = R() < 0.5 ? '#5f7a2c' : '#7d9440'; c.beginPath(); c.moveTo(X(x), Y(y)); c.lineTo(X(x + (R() - 0.5) * 5), Y(y + 5 + R() * 6)); c.stroke();
+      }
+    });
     c.restore();
+  }
+  // ---- landing zones: white H in a dashed ring
+  for (const [x, y] of layout.rotor.zones) {
+    c.save(); c.globalAlpha = 0.6; c.strokeStyle = bone; c.lineWidth = 1.4 * S; c.setLineDash([5 * S, 4 * S]);
+    c.beginPath(); c.arc(X(x), Y(y), 22 * S, 0, Math.PI * 2); c.stroke(); c.restore();
+    label('H', x, y, 15, bone, 0, 'display', 0.6);
   }
 
   // ---- rain over everything (monsoon)
@@ -259,8 +272,7 @@ export function paintRotor(hp, layout) {
   label(T.base, 344, 500, 8, '#ff5a3a', -73, 'display', 0.9);
   label('ORBIT', 82, 440, 10, sky, -84, 'ui');
   label('ORBIT', 398, 440, 10, sky, 84, 'ui');
-  label('S   O   S', 275, 1006, 15, sky, 0, 'ui');
-  label(T.monsoon, 272, 905, 11, signal, 0, 'ui', 0.75);
+  label('MEKONG', 262, 880, 8, '#a9d6c8', -36, 'display', 0.8);
   label(T.lock, 240, 660, 7, '#9cff7a', 0, 'ui', 0.85);
   label(T.bonus, 240, 210, 7, bone, 0, 'ui', 0.8);
   label(T.again, 240, 158, 6.5, bone, 0, 'ui', 0.8);

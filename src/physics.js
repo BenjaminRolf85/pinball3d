@@ -64,6 +64,8 @@ export class Physics {
     this.balls = [];
     this.nextBallId = 1;
     this.tilted = false;
+    this.gravityK = 1; // share of normal gravity (the mothership turns it down)
+    this.movers = []; // moving round bodies: invaders, robot feet, boats
     this._build();
   }
 
@@ -138,6 +140,13 @@ export class Physics {
       rest: f.rest, span: f.up - f.rest, p: 0, w: 0, pressed: false, angle: f.rest,
     }));
 
+    // energy barriers: bounce until the rules switch them off
+    this.shields = {};
+    for (const w of L.shields || []) this.shields[w.id] = addSeg(w.a, w.b, { r: 3, e: 0.3, tag: 'shield', extra: { shield: w.id } });
+    // rivers: bands in which the water drags the ball along
+    this.flows = (L.flows || []).map((f) => ({ id: f.id, w2: (f.w * 0.5 * MM) ** 2, v: f.v, k: f.k, pts: f.pts.map((p) => [p[0] * MM, p[1] * MM]) }));
+    // wall portals: what goes in at one end comes out of the other at the same speed
+    this.portals = (L.portals || []).map((q) => ({ id: q.id, to: q.to, x: q.x * MM, y: q.y * MM, r: q.r * MM, nx: q.nx, ny: q.ny }));
     this.sensors = L.sensors.map((s, i) => ({ id: s.id, x: s.x * MM, y: s.y * MM, r2: (s.r * MM) ** 2, bit: 1 << i, level: s.level ?? 1 }));
     // scoops / saucers / holes: a ball inside the circle (and moving the right way) is held
     const scoops = (L.scoops || []).map((c) => ({ ...c }));
@@ -234,6 +243,15 @@ export class Physics {
 
   resetTargets() { for (const t of this.targets) { t.up = true; t.seg.enabled = true; } }
 
+  /** Moving body, millimetres and mm/s. */
+  addMover(o) {
+    const m = { vx: 0, vy: 0, e: 0.6, on: true, cool: 0, ...o, x: o.x * MM, y: o.y * MM, r: o.r * MM };
+    this.movers.push(m);
+    return m;
+  }
+
+  setShield(id, on) { if (this.shields[id]) this.shields[id].enabled = on; }
+
   /** Launch every ball that rests on the plunger. power 0..1. Returns number of balls launched. */
   launch(power) {
     let n = 0;
@@ -293,6 +311,8 @@ export class Physics {
     for (const s of this.slings) if (s.cool > 0) s.cool -= h;
     for (const b of this.bumpers) if (b.cool > 0) b.cool -= h;
 
+    for (const m of this.movers) { m.x += m.vx * h; m.y += m.vy * h; if (m.cool > 0) m.cool -= h; }
+
     const balls = this.balls;
     for (let i = balls.length - 1; i >= 0; i--) {
       const b = balls[i];
@@ -343,7 +363,7 @@ export class Physics {
 
   _free(b, h) {
     const R = this.R;
-    b.vy -= PHYS.gravity * h;
+    b.vy -= PHYS.gravity * this.gravityK * h;
     const dr = 1 - PHYS.drag * h;
     b.vx *= dr; b.vy *= dr;
     let sp2 = b.vx * b.vx + b.vy * b.vy;
@@ -408,6 +428,7 @@ export class Physics {
         }
       }
       const imp = this._collide(b, nx, ny, lim - d, s.e, mu);
+      if (s.tag === 'shield') { this.emit('shield', { id: s.shield, ball: b, speed: imp }); return; }
       if (s.tag === 'drop') {
         if (imp > 0.25) {
           const tg = this.targets[s.target];
@@ -448,6 +469,57 @@ export class Physics {
       const imp = this._collide(b, nx, ny, lim - d, c.e, mu);
       if (c.tag === 'bash') { if (imp > 0.3) this.emit('bash', { id: c.bash, speed: imp, x: c.x + nx * c.r, y: c.y + ny * c.r, nx, ny }); continue; }
       if (imp > 0.45) this.emit(c.tag === 'post' ? 'post' : 'wall', { speed: imp, x: c.x + nx * c.r, y: c.y + ny * c.r, kind: c.tag });
+    }
+    // moving bodies
+    if (b.pierce > 0) b.pierce -= h;
+    for (const m of this.movers) {
+      if (!m.on || lv !== 1) continue;
+      const dx = b.x - m.x, dy = b.y - m.y, lim = R + m.r, d2 = dx * dx + dy * dy;
+      if (d2 >= lim * lim || d2 < 1e-14) continue;
+      const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+      const rel = -((b.vx - m.vx) * nx + (b.vy - m.vy) * ny);
+      if (b.pierce > 0 && m.soft) { // a tank shell goes straight through
+        if (m.cool <= 0) { m.cool = 0.12; this.emit('mover', { id: m.id, mover: m, ball: b, speed: 3, x: m.x, y: m.y, pierce: true }); }
+        continue;
+      }
+      b.x += nx * (lim - d); b.y += ny * (lim - d);
+      if (rel > 0) {
+        const j = (1 + m.e) * rel + (m.kick && m.cool <= 0 ? m.kick : 0);
+        b.vx += j * nx; b.vy += j * ny;
+        if (rel > 0.12 && m.cool <= 0) { m.cool = 0.12; this.emit('mover', { id: m.id, mover: m, ball: b, speed: rel, x: m.x + nx * m.r, y: m.y + ny * m.r }); }
+      }
+    }
+    // rivers
+    if (lv === 1) for (const f of this.flows) {
+      let best = f.w2, fx = 0, fy = 0;
+      for (let i = 0; i < f.pts.length - 1; i++) {
+        const a = f.pts[i], c = f.pts[i + 1];
+        const sx = c[0] - a[0], sy = c[1] - a[1], l2 = sx * sx + sy * sy;
+        const t = Math.max(0, Math.min(1, ((b.x - a[0]) * sx + (b.y - a[1]) * sy) / l2));
+        const dx = b.x - a[0] - sx * t, dy = b.y - a[1] - sy * t, q = dx * dx + dy * dy;
+        if (q < best) { best = q; const l = Math.sqrt(l2); fx = sx / l; fy = sy / l; }
+      }
+      const wet = best < f.w2;
+      if (wet) {
+        const k = Math.min(1, f.k * h);
+        b.vx += (fx * f.v - b.vx) * k; b.vy += (fy * f.v - b.vy) * k + PHYS.gravity * 0.6 * h; // the water carries part of the weight
+        if (!b.wet) this.emit('splash', { id: f.id, ball: b, x: b.x, y: b.y, speed: Math.sqrt(sp2) });
+      }
+      b.wet = wet;
+    }
+    // portals
+    if (b.warp > 0) b.warp -= h;
+    else if (lv === 1) for (const q of this.portals) {
+      const dx = b.x - q.x, dy = b.y - q.y;
+      if (dx * dx + dy * dy > q.r * q.r || b.vx * q.nx + b.vy * q.ny > -0.12) continue;
+      const o = this.portals.find((z) => z.id === q.to);
+      const c = -(q.nx * o.nx + q.ny * o.ny), s2 = -(q.nx * o.ny - q.ny * o.nx);
+      let vx = b.vx * c - b.vy * s2, vy = b.vx * s2 + b.vy * c;
+      const sp = Math.hypot(vx, vy), k = Math.max(sp, 0.9) / (sp || 1);
+      vx *= k; vy *= k;
+      this.emit('portal', { from: q.id, to: o.id, ball: b, speed: sp, x: o.x, y: o.y });
+      b.x = o.x + o.nx * R * 0.6; b.y = o.y + (b.y - q.y) * 0.5; b.vx = vx; b.vy = vy; b.warp = 0.25; b.sens = 0;
+      break;
     }
     // flippers
     const FP = PHYS.flipper;

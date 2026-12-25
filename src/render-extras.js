@@ -1,6 +1,6 @@
 // Living scenery per table: moving light pools on the playfield, the mirror ball and the crowd
-// (Riffgewitter), camp fire and fireflies (Rotorsturm), the hologram of the Earth (Erdabwehr),
-// and the printed acrylic plate of the upper playfield. Presentation only.
+// (Riffgewitter), camp fire and fireflies (Rotorsturm) and the hologram of the Earth (Erdabwehr).
+// Presentation only.
 
 import * as THREE from 'three';
 import { cssColor } from './playfieldArt.js';
@@ -17,58 +17,6 @@ export function lightUniforms() {
     uDisco: { value: new THREE.Vector4(0, 0, 0, 0) }, // x, z, angle, strength
     uDiscoA: { value: token('--room-a', '#ff5a1f') }, uDiscoB: { value: token('--room-b', '#3aa0ff') },
   };
-}
-
-// ------------------------------------------------------------------ the deck's acrylic plate
-function deckArt(R, D, circle) {
-  const s = 6, x0 = circle ? circle.x - circle.r : D.x0 - 6, x1 = circle ? circle.x + circle.r : D.x1 + 6;
-  const y0 = circle ? circle.y - circle.r : D.y0 - 20, y1 = circle ? circle.y + circle.r : D.y1 + 6;
-  const cv = document.createElement('canvas'); cv.width = (x1 - x0) * s; cv.height = (y1 - y0) * s;
-  const c = cv.getContext('2d');
-  c.setTransform(s, 0, 0, -s, -x0 * s, y1 * s);
-  const a = cssColor('--deck-a', '#ffb347'), b = cssColor('--deck-b', '#7fd6ff');
-  const cx = (D.x0 + D.x1) / 2, mid = (D.y0 + D.y1) / 2;
-  if (circle) {
-    // command deck: glyph rings and a grid of light
-    for (const [r, w, al] of [[circle.r - 3, 2.4, 0.95], [circle.r - 12, 0.7, 0.7], [44, 0.8, 0.55], [26, 0.6, 0.5]]) { c.globalAlpha = al; c.strokeStyle = a; c.lineWidth = w; c.beginPath(); c.arc(circle.x, circle.y, r, 0, TAU); c.stroke(); }
-    c.lineWidth = 3.2; c.strokeStyle = b;
-    for (let i = 0; i < 24; i++) { if (i % 5 === 0) continue; const q = (i / 24) * TAU; c.globalAlpha = 0.75; c.beginPath(); c.arc(circle.x, circle.y, circle.r - 7.5, q, q + 0.16); c.stroke(); }
-    c.globalAlpha = 0.35; c.lineWidth = 0.5; c.strokeStyle = a;
-    for (let i = 0; i < 12; i++) { const q = (i / 12) * TAU; c.beginPath(); c.moveTo(circle.x + Math.cos(q) * 26, circle.y + Math.sin(q) * 26); c.lineTo(circle.x + Math.cos(q) * (circle.r - 12), circle.y + Math.sin(q) * (circle.r - 12)); c.stroke(); }
-  } else {
-    // rooftop stage: warm edge print, sun rays, a bolt in the middle
-    c.beginPath(); D.outline.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.save(); c.clip();
-    c.globalAlpha = 0.07; c.fillStyle = a;
-    for (let i = 0; i < 22; i++) { const p = (i / 22) * TAU, q = p + TAU / 44; c.beginPath(); c.moveTo(cx, mid); c.lineTo(cx + Math.cos(p) * 200, mid + Math.sin(p) * 200); c.lineTo(cx + Math.cos(q) * 200, mid + Math.sin(q) * 200); c.closePath(); c.fill(); }
-    c.restore();
-    c.lineJoin = 'round';
-    for (const [w, col, al] of [[6, a, 0.8], [1.8, b, 0.9]]) { c.globalAlpha = al; c.strokeStyle = col; c.lineWidth = w; c.beginPath(); D.outline.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.stroke(); }
-    c.globalAlpha = 0.4; c.fillStyle = b; c.beginPath();
-    [[5, 24], [-12, -2], [-2, -2], [-7, -24], [12, 5], [2, 5]].forEach(([x, y], i) => (i ? c.lineTo(cx + x, mid + y) : c.moveTo(cx + x, mid + y))); c.closePath(); c.fill();
-  }
-  c.globalAlpha = 1;
-  return { cv, x0, x1, y0, y1 };
-}
-
-export function buildDeck(R) {
-  const D = R.L.deck;
-  if (!D) return null;
-  const circle = D.plate === 'disc' ? { x: (D.x0 + D.x1) / 2, y: (D.y0 + D.y1) / 2 - 6, r: 90 } : null;
-  const poly = circle ? Array.from({ length: 48 }, (_, i) => [circle.x + Math.cos((i / 48) * TAU) * circle.r, circle.y + Math.sin((i / 48) * TAU) * circle.r]) : D.outline;
-  const art = deckArt(R, D, circle);
-  const tex = new THREE.CanvasTexture(art.cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const tris = THREE.ShapeUtils.triangulateShape(poly.map(([x, y]) => new THREE.Vector2(x, y)), []);
-  const pos = [], uv = [], nor = [], v = new THREE.Vector3();
-  for (const [x, y] of poly) { R.wmm(x, y, D.z - 0.4, v); pos.push(v.x, v.y, v.z); nor.push(0, 1, 0); uv.push((x - art.x0) / (art.x1 - art.x0), (y - art.y0) / (art.y1 - art.y0)); }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(tris.flat());
-  const print = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  const glass = new THREE.MeshStandardMaterial({ color: token('--deck-a', '#ffb347').multiplyScalar(0.25), transparent: true, opacity: 0.16, roughness: 0.06, metalness: 0, envMapIntensity: 1.1, depthWrite: false, side: THREE.DoubleSide });
-  const plate = new THREE.Mesh(geo, glass), ink = new THREE.Mesh(geo, print);
-  plate.renderOrder = 2; ink.renderOrder = 3;
-  R.scene.add(plate, ink);
-  return { print, glow: 0 };
 }
 
 // ------------------------------------------------------------------ table scenery
@@ -160,20 +108,25 @@ export function frameExtras(R, X, U, dt, game) {
     for (let i = 0; i < 4; i++) spot(i, 100 + i * 105 + Math.sin(t * sp + i * 1.9) * 70, 560 + Math.cos(t * sp * 0.8 + i * 2.6) * 230, 62, cols[i], busy ? 0.85 : 0.45);
     X.ball.rotation.y += dt * (X.party > 0 ? 1.6 : 0.5);
     R.wmm(258, 780, 0, X.v);
-    const want = X.party > 0 ? 1 : game.deck && game.deck.ballsUp ? 0.6 : 0.16;
+    const want = X.party > 0 ? 1 : game.solo ? 0.8 : 0.16;
     U.uDisco.value.set(X.v.x, X.v.z, X.ball.rotation.y, U.uDisco.value.w + (want - U.uDisco.value.w) * Math.min(1, dt * 2));
     const amp = (busy ? 1 : game.state === 'playing' ? 0.55 : 0.3) * (R.reduced ? 0.3 : 1);
+    const dive = game.surf ? R.w(game.surf.ball.x, game.surf.ball.y, 0, X.dv || (X.dv = new THREE.Vector3())) : null;
+    X.clap = Math.max(0, (X.clap || 0) - dt * 4);
     X.fans.forEach((f, i) => {
       const hop = Math.max(0, Math.sin(t * (busy ? 9.4 : 6.6) + f.ph * 0.35)) * 0.006 * amp + R.beatPulse * 0.004 * amp;
       X.e.set(0, f.side * -Math.PI / 2 + Math.sin(t * 1.3 + f.ph) * 0.25, Math.sin(t * 2.6 + f.ph) * 0.12 * amp);
-      X.v.copy(f.p); X.v.y += hop;
-      X.m.compose(X.v, X.q.setFromEuler(X.e), X.s.setScalar(f.s)); X.crowd.setMatrixAt(i, X.m);
+      X.v.copy(f.p); X.v.y += hop + X.clap * 0.004;
+      // the fans under a stage diver stretch up and carry the ball
+      const near = dive ? Math.max(0, 1 - Math.hypot(f.p.x - dive.x, f.p.z - dive.z) / 0.075) : 0;
+      X.v.y += near * 0.009;
+      X.m.compose(X.v, X.q.setFromEuler(X.e), X.s.set(f.s, f.s * (1 + near * 0.22), f.s)); X.crowd.setMatrixAt(i, X.m);
     });
     X.crowd.instanceMatrix.needsUpdate = true;
   } else if (id === 'rotor') {
-    const heli = P.heli && P.heli.lift ? P.heli.lift : 0;
+    const heli = P.heli && P.heli.lift ? P.heli.lift : 0, fl = game.flight;
     spot(0, 230 + Math.sin(t * 0.37) * 140, 590 + Math.sin(t * 0.61 + 1) * 210, 58, R.colors.white, 0.5); // watchtower searchlight
-    spot(1, 130 + Math.sin(t * 0.8) * 60 * heli, 780 - 160 * heli, 48, R.colors.white, 0.15 + 0.6 * heli); // helicopter
+    if (fl) spot(1, fl.x, fl.y, 56, R.colors.white, 1.1); else spot(1, 130 + Math.sin(t * 0.8) * 60 * heli, 780 - 160 * heli, 48, R.colors.white, 0.15 + 0.6 * heli); // helicopter
     spot(2, 26, 250, 74, X.hot, 0.42 + 0.12 * Math.sin(t * 11) + 0.1 * Math.sin(t * 17.3)); // camp fire
     if (Math.random() < dt * 26) { X.up.set((Math.random() - 0.5) * 0.03, 0.09 + Math.random() * 0.07, (Math.random() - 0.5) * 0.03); R.emit(1, X.v.copy(X.fire).setY(X.fire.y + 0.006), X.up, 0.3 + Math.random() * 0.25, 0.013 + Math.random() * 0.008, X.hot); }
     const a = X.fly.geo.attributes.position; X.fly.base.forEach(([x, y, z, ph], i) => a.setXYZ(i, x + Math.sin(t * 0.31 + ph) * 0.05, y + Math.sin(t * 0.7 + ph * 2) * 0.02, z + Math.cos(t * 0.27 + ph) * 0.05)); a.needsUpdate = true;
@@ -183,6 +136,6 @@ export function frameExtras(R, X, U, dt, game) {
     spot(0, A.beamPad.x, A.beamPad.y, 60, R.colors.green, 0.25 + beam * 0.8);
     for (let i = 0; i < 2; i++) spot(1 + i, (i ? 400 : 80) + Math.sin(t * 0.5 + i * 2) * 60, 600 + Math.sin(t * 0.33 + i * 3) * 260, 52, i ? R.colors.blue : R.colors.green, busy ? 0.8 : 0.35);
     X.globe.rotation.y = t * 0.35; X.globe.position.y = 0.092 + Math.sin(t * 1.1) * 0.002;
-    X.holoU.uTime.value = t; X.holoU.uAlert.value += (((game.wave || game.counter || game.multiball) ? 1 : 0) - X.holoU.uAlert.value) * Math.min(1, dt * 3);
+    X.holoU.uTime.value = t; X.holoU.uAlert.value += (((game.charge && Math.min(game.charge.L, game.charge.C, game.charge.R) === 0) ? 1 : 0) - X.holoU.uAlert.value) * Math.min(1, dt * 3);
   }
 }

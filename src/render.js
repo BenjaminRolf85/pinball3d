@@ -8,7 +8,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { paintPlayfield, shapeSprite, cssColor, LAMP_COLORS } from './playfieldArt.js';
 import { buildEnvironment, buildRoom, Lacquer, mirrorBall, buildPlastics, buildMarquee, buildGrade } from './render-look.js';
-import { buildExtras, frameExtras, buildDeck } from './render-extras.js';
+import { buildExtras, frameExtras } from './render-extras.js';
+import { installRiff, frameRiff } from './render-riff.js';
+import { installRotor, frameRotor } from './render-rotor.js';
 import { installAlien, frameAlien, alienAnchor } from './render-alien.js';
 import { rampPointAt } from './physics.js';
 
@@ -290,7 +292,8 @@ export class Renderer {
     this._beams();
     this.prints = buildPlastics(this);
     this.marquee = buildMarquee(this, this.pMat.uniforms.uScale);
-    this.deckArt = buildDeck(this);
+    if (this.L.solo) this.concert = installRiff(this);
+    if (this.L.flows) this.rescue = installRotor(this, find);
     this.extras = buildExtras(this);
     this.paintFaces();
   }
@@ -532,7 +535,7 @@ export class Renderer {
       case 'outL': return this.wmm(19, 300, 20);
       case 'outR': return this.wmm(461, 300, 20);
       case 'logo': return this.wmm(d.logo.x + (Math.random() - 0.5) * 300, d.logo.y - 10, d.logo.z);
-      case 'bumpers': { const b = this.L.bumpers[(Math.random() * 3) | 0]; return this.wmm(b.x, b.y, 55); }
+      case 'bumpers': { const b = this.L.bumpers[(Math.random() * this.L.bumpers.length) | 0] || { x: 240, y: 800 }; return this.wmm(b.x, b.y, 55); }
       default: return this.wmm(260 + (Math.random() - 0.5) * 380, 200 + Math.random() * 760, 6);
     }
   }
@@ -886,6 +889,7 @@ export class Renderer {
       P.cuchiDoor.o.rotation.x = P.cuchiDoor.x0 - P.cuchiDoor.v * 1.9;
     }
     if (this.L.alien) frameAlien(this, dt, game);
+    if (this.rescue) frameRotor(this, this.rescue, dt, game);
     // speakers
     this.beatPulse = Math.max(0, this.beatPulse - dt * 7);
     this.snarePulse = Math.max(0, this.snarePulse - dt * 6);
@@ -928,11 +932,7 @@ export class Renderer {
     m.uSpeed.value += ((this.multiball || game.state !== 'playing' ? 1 : 0.55) - m.uSpeed.value) * Math.min(1, dt * 2);
     m.uGain.value = 0.35 + 0.65 * this.gi;
     this.ballField.uField.value = 0.5 + 0.6 * this.gi;
-    if (this.deckArt) {
-      const on = game.deck && game.deck.ballsUp ? 1 : game.deckLit ? 0.55 + 0.35 * Math.sin(t * 7) : 0;
-      this.deckArt.glow += (on - this.deckArt.glow) * Math.min(1, dt * 6);
-      this.deckArt.print.opacity = 0.5 + 0.45 * this.deckArt.glow;
-    }
+    if (this.concert) frameRiff(this, this.concert, dt, game);
     frameExtras(this, this.extras, this.lacquer.lights, dt, game);
   }
 
@@ -962,8 +962,6 @@ export class Renderer {
       b.seen = true;
       let h = R + (pb.z || 0), x = pb.x, y = pb.y, scale = 1;
       if (pb.level === 0 && this.L.rotor) h = R + this.L.rotor.tunnel.z * MM;
-      const up = pb.level === 2 && this.L.deck ? this.L.deck.z * MM : 0; // on the acrylic deck
-      h += up;
       if (pb.mode === 'held' && pb.show) {
         b.scale = Math.min(1, b.scale + dt * 8);
       } else if (pb.mode === 'held') {
@@ -979,7 +977,7 @@ export class Renderer {
       const sh = b.shadow;
       sh.visible = b.mesh.visible;
       const zz = Math.max(0, pb.z || 0);
-      this.w(x - 0.004 - zz * 0.25, y - 0.004, up ? up + 0.0009 : pb.level === 0 && this.L.rotor ? this.L.rotor.tunnel.z * MM + 0.0009 : pb.mode === 'held' && pb.show && zz > 0.01 ? zz + 0.0009 : 0.0009, sh.position);
+      this.w(x - 0.004 - zz * 0.25, y - 0.004, pb.level === 0 && this.L.rotor ? this.L.rotor.tunnel.z * MM + 0.0009 : pb.mode === 'held' && pb.show && zz > 0.01 && !pb.air ? zz + 0.0009 : 0.0009, sh.position);
       const ss = pb.mode === 'held' && pb.show ? 1 : 1 + zz * 6;
       sh.scale.set(ss * scale, 1, ss * scale);
       // trail
@@ -1087,10 +1085,8 @@ export class Renderer {
       set('khesanh_glow', Math.sin(t * 5) > 0.3 ? 1.6 : 0.2);
       for (let i = 10; i < 13; i++) set(`standup_${i}_glow`, game.tunnelHits && game.tunnelHits[i - 10] ? 2.2 : 0.6);
     }
-    for (let i = 0; i < 3; i++) set(`standup_${20 + i}_glow`, game.deck ? (game.deck.hits[i] ? 2.2 : game.deck.ballsUp ? 1.1 + 0.5 * Math.sin(t * 7 + i * 2) : 0.5) : 0);
-    if (this.theme.id !== 'alien') set('deckring_glow', this.deckArt ? 0.5 + 1.3 * this.deckArt.glow : 0);
     if (this.theme.id === 'riff') set('raillamps_glow', 0.8);
-    for (let i = 0; i < 2; i++) set(`standup_${i}_glow`, game.eleven && game.eleven[i] ? 2.4 : 0.8 + 0.4 * Math.sin(t * 6 + i * 3));
+    if (this.theme.id !== 'alien') for (let i = 0; i < 2; i++) set(`standup_${i}_glow`, game.eleven && game.eleven[i] ? 2.4 : 0.8 + 0.4 * Math.sin(t * 6 + i * 3));
     for (let i = 0; i < 3; i++) set(`bumper_${i}_cap`, (0.55 + 0.25 * Math.sin(t * 3 + i * 2) + this.beatPulse * 0.5) * (0.25 + 0.75 * gi));
     for (const n in G) {
       const g = G[n];
@@ -1105,7 +1101,8 @@ export class Renderer {
     }
     // general illumination
     if (this._giDelay > 0) this._giDelay -= dt; else this.gi += (this.giTarget - this.gi) * Math.min(1, dt * 2.5);
-    this.key.intensity = 1.9 * (0.3 + 0.7 * this.gi);
+    const dimmed = this.concert ? 1 - 0.55 * this.concert.on : 1; // the house lights go down for a solo
+    this.key.intensity = 1.9 * (0.3 + 0.7 * this.gi) * dimmed;
     // red alert grading
     this.alarmV = (this.alarmV || 0) + ((this.alarmTarget || 0) - (this.alarmV || 0)) * Math.min(1, dt * 3);
     if (this.alarmV > 0.001) {
@@ -1122,7 +1119,7 @@ export class Renderer {
       this.scene.background.copy(this.bg);
       if (this.beacons) this.beacons.forEach((l) => { l.intensity = 0; });
     }
-    this.hemi.intensity = 0.75 * (0.35 + 0.65 * this.gi);
+    this.hemi.intensity = 0.75 * (0.35 + 0.65 * this.gi) * dimmed;
   }
 
   _fxUpdate(dt, game) {

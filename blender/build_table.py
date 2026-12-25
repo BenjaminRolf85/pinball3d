@@ -301,7 +301,8 @@ def build_shared_mechs():
         place(A.make_flipper(name="flipper_%s" % f["id"]), f["x"], f["y"], rot=math.degrees(f["rest"]),
               scale=(f["len"] / 78.0, 1.0, 1.0))
     sp = L["spinner"]
-    place(A.make_spinner(name="spinner"), sp["x"], sp["y"])
+    if sp:
+        place(A.make_spinner(name="spinner"), sp["x"], sp["y"])
     for g in L["gates"]:
         a, b = g["a"], g["b"]
         ln = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -506,9 +507,23 @@ def build_rails_rotor():
 def build_mechs_rotor():
     build_shared_mechs()
     for f in L["flippers"]:
-        if f["id"] == "U":
-            place(A.make_flipper(name="flipper_U"), f["x"], f["y"], rot=math.degrees(f["rest"]),
+        if f["id"] in ("A", "B"):
+            place(A.make_flipper(name="flipper_%s" % f["id"]), f["x"], f["y"], rot=math.degrees(f["rest"]),
                   scale=(f["len"] / 78.0, f["rBase"] / 11.5, 1.0))
+            # sandbag nest behind the pivot, on the inlane side
+            place(AR.make_sandbag_wall(name="nest_%s" % f["id"], length=40), f["x"] - f["side"] * -2, 340, 0, rot=0, scale=(0.62, 0.7, 0.7))
+    # supply boats on the river: a sampan with a woven roof and crates (centre = moving body)
+    for i in range(2):
+        Bo = Builder()
+        for z0, z1, k in ((1.0, 5.0, 0.8), (5.0, 10.0, 1.0)):
+            hull = [(-25 * k, 0), (-15 * k, -8.5 * k), (13 * k, -8.5 * k), (25 * k, 0), (13 * k, 8.5 * k), (-15 * k, 8.5 * k)]
+            Bo.prism(hull, z0, z1, "timber_dark" if k < 1 else "wood_crate", bevel=0.8)
+        Bo.box((8, 9, 7), (14, 0, 13), "wood_crate", bevel=0.6)
+        Bo.box((6, 7, 5), (-19, 0, 12), "sandbag", bevel=1.5)
+        for k in range(7):
+            q0, q1 = math.radians(k * 180 / 7), math.radians((k + 1) * 180 / 7)
+            Bo.box((18, 4.4, 1.0), (-3, math.cos((q0 + q1) / 2) * 7.8, 10 + math.sin((q0 + q1) / 2) * 9.5), "bamboo", M=T(0, 0, 0))
+        place(Bo.finish("boat_%d" % i), 226 + i * 90, 900 - i * 80, 0)
     for b in L["bumpers"]:
         place(AR.make_star_bumper(name="bumper_%d" % b["id"], cap="red", star="yellow"), b["x"], b["y"])
     for t in L["dropTargets"]:
@@ -631,11 +646,25 @@ def build_mechs_alien():
     build_shared_mechs()
     AL = L["alien"]
     for b in L["bumpers"]:
-        place(AA.make_saucer_bumper(name="bumper_%d" % b["id"]), b["x"], b["y"])
+        # force-field generator: hexagonal base, ring, glowing dome
+        D = Builder()
+        D.cyl(b["r"] + 1, 0, 5, "alien_hull", segs=6, M=T(b["x"], b["y"], 0))
+        D.cyl(b["r"] - 3, 5, 9, "hum_concrete_dark", segs=24, M=T(b["x"], b["y"], 0))
+        for k in range(6):
+            q = math.radians(30 + k * 60)
+            D.box((5, 5, 17), (b["x"] + math.cos(q) * (b["r"] - 2), b["y"] + math.sin(q) * (b["r"] - 2), 8.5), "alien_hull_light", bevel=0.8)
+        D.finish("domebase_%d" % b["id"])
+        G = Builder()
+        G.lathe([(b["r"] - 5, 8.0)] + [((b["r"] - 5) * math.cos(math.radians(q)), 8 + 24 * math.sin(math.radians(q))) for q in (15, 32, 50, 68, 82)] + [(0, 32.0)], "glow_ea_cyan", segs=20)
+        cap = G.finish("bumper_%d_cap" % b["id"])
+        place(cap, b["x"], b["y"])
+        Rg = Builder()
+        Rg.torus(b["r"] - 1, 1.8, "chrome", segs=28, sides=6)
+        place(Rg.finish("bumper_%d_ring" % b["id"]), b["x"], b["y"], 20)
     for t in L["dropTargets"]:
         place(AA.make_alien_drop_target(name="droptarget_%d" % t["id"]), t["x"], t["y"], rot=math.degrees(t["angle"]))
     for t in (q for q in L["standups"] if q.get("level", 1) == 1):
-        place(A.make_drop_target(name="standup_%d_glow" % t["id"], letter="S" if t["id"] < 2 else "L"), t["x"], t["y"], rot=math.degrees(t["angle"]))
+        place(A.make_drop_target(name="standup_%d_glow" % t["id"], letter="E"), t["x"], t["y"], rot=math.degrees(t["angle"]))
     for sp in L.get("spinners", [])[1:]:
         place(A.make_spinner(name="spinner_R"), sp["x"], sp["y"])
     # the robot stands over its feet (the bash posts), the beam pad is set flush into the playfield
@@ -644,7 +673,29 @@ def build_mechs_alien():
     bp = AL["beamPad"]
     place(AA.make_beam_pad(name="beampad"), bp["x"], bp["y"])
     tk = AL["tank"]
-    place(AH.make_tank_bunker(name="tankpit"), tk["x"], tk["y"], scale=(0.82, 0.82, 0.82))
+    place(AH.make_tank_bunker(name="tankpit"), tk["x"] + 2, tk["y"] + 24, rot=180, scale=(0.8, 0.8, 0.8))
+    # one template per kind of invader, cloned by the renderer for every body on the march
+    place(AA.make_saucer_small(name="invader_0", r=17), 40, 700)
+    for i, (hull, glow) in enumerate((("alien_violet", "glow_ea_acid"), ("alien_hull_light", "glow_red")), 1):
+        I = Builder()
+        G = Builder()
+        if i == 1:   # crab-like walker: domed body on six bent legs
+            I.lathe([(9, 7), (12, 11), (10, 17), (5, 21), (0, 22)], hull, segs=12)
+            for k in range(6):
+                q = math.radians(30 + k * 60)
+                c, n = math.cos(q), math.sin(q)
+                I.tube([(c * 9, n * 9, 11), (c * 16, n * 16, 15), (c * 17, n * 17, 0.5)], 1.5, "alien_hull", sides=5)
+            for sx in (-1, 1):
+                G.sphere(2.8, (sx * 4.6, -9.4, 15), glow, u=8, v=6)
+        else:        # armoured saucer: thick ring, spikes, red core
+            I.lathe([(6, 5), (15, 8), (17, 11), (15, 14), (8, 17), (0, 18)], hull, segs=16)
+            for k in range(8):
+                q = math.radians(k * 45)
+                I.box((5, 4, 5), (math.cos(q) * 15.5, math.sin(q) * 15.5, 11), "alien_hull", M=None, bevel=0.6)
+            G.sphere(6, (0, 0, 16.5), glow, u=12, v=8)
+        root = I.finish("invader_%d" % i)
+        G.finish("invader_%d_glow" % i, origin=(0, 0, 0), parent=root)
+        place(root, 40 + i * 40, 700)
     # mothership hovering over the back; its beam is re-aimed at the beam pad
     sh = AL["ship"]
     ship = AA.make_mothership(name="mothership", r=sh["r"])
@@ -664,7 +715,7 @@ def build_mechs_alien():
     place(AH.make_radar(name="radar"), 452, 1060, 40, rot=-20)
     for i, (x, y, r) in enumerate(((170, 1060, 0), (352, 1062, 0))):
         place(AH.make_barricade(name="barricade_%d" % i, length=70), x, y, 40, rot=r)
-    for i, (x, y, r, pose) in enumerate(((-12, 300, -90, "aim"), (-12, 560, -90, "kneel"), (532, 240, 90, "radio"), (532, 520, 90, "aim"))):
+    for i, (x, y, r, pose) in enumerate(((-12, 300, -90, "aim"), (-12, 470, -90, "kneel"), (532, 240, 90, "radio"), (532, 520, 90, "aim"))):
         place(AH.make_soldier_future(name="trooper_%d" % i, pose=pose), x, y, 40, rot=r)
     for i, (x, y, r, pose) in enumerate(((70, 1058, 20, "gun"), (122, 1066, 5, "point"), (404, 1066, -10, "crouch"))):
         place(AA.make_alien(name="alien_%d" % i, pose=pose), x, y, 40, rot=r)
@@ -685,63 +736,11 @@ def build_mechs_alien():
     Bl.finish("raillamps_glow")
 
 
-# ----------------------------------------------------------------------------- upper playfield (acrylic deck)
-def build_deck():
-    """Frame, rails, mini flippers and targets of the raised deck. The printed acrylic plate itself is
-    made by the renderer from the same outline, so it can be transparent and carry artwork."""
-    D = L["deck"]
-    z = D["z"]
-    cx = (D["x0"] + D["x1"]) / 2
-    B = Builder()
-    if ALIEN:
-        # a hovering disc: hull ring, light ring, three field emitters underneath
-        cy = (D["y0"] + D["y1"]) / 2 - 6
-        r = 92
-        B.torus(r, 3.4, "alien_hull_light", segs=56, sides=8, M=T(cx, cy, z - 3))
-        B.torus(r - 6, 1.6, "alien_violet", segs=48, sides=6, M=T(cx, cy, z - 5))
-        G = Builder()
-        G.torus(r + 1.5, 1.3, "glow_ea_acid", segs=56, sides=6, M=T(cx, cy, z - 0.2))
-        for k in range(3):
-            a = math.radians(90 + k * 120)
-            px, py = cx + math.cos(a) * (r - 14), cy + math.sin(a) * (r - 14)
-            B.cyl(8, z - 13, z - 4, "alien_hull", segs=14, r2=11, M=T(px, py, 0))
-            G.cyl(5.5, z - 14.2, z - 13, "glow_ea_acid", segs=14, M=T(px, py, 0))
-        G.finish("deckring_glow")
-        rail, post = "alien_hull_light", "alien_violet"
-    else:
-        # rooftop stage: aluminium edge, hung from the light truss on four steel cables
-        ring = [(x, y, z - 1.5) for x, y in D["outline"]]
-        B.tube(ring + ring[:1], 2.2, "aluminium", sides=6)
-        tr = L["decor"]["truss"]
-        for x, y in ((D["x0"] + 4, D["y1"] - 12), (D["x1"] - 4, D["y1"] - 12), (D["x0"] + 4, D["y0"] + 52), (D["x1"] - 4, D["y0"] + 52)):
-            B.tube([(x, y, z), (x, tr["y"] - 8, tr["height"] - 8)], 0.8, "chrome", sides=5)
-            B.cyl(3, z - 3, z + 5, "chrome", segs=10, M=T(x, y, 0))
-        G = Builder()
-        G.tube([(x, y, z - 5) for x, y in D["outline"]] + [(D["outline"][0][0], D["outline"][0][1], z - 5)], 1.1, "glow_orange", sides=5)
-        G.finish("deckring_glow")
-        rail, post = "chrome", "chrome"
-    for w in L["walls"]:
-        if w.get("level") != 2:
-            continue
-        for h in (6, 14):
-            B.tube([(x, y, z + h) for x, y in w["pts"]], 1.3, rail, sides=6)
-        for x, y in w["pts"]:
-            B.cyl(1.8, z, z + 15.5, post, segs=8, M=T(x, y, 0))
-    B.finish("deck_frame")
-    for f in L["flippers"]:
-        if f.get("level") == 2:
-            place(A.make_flipper(name="flipper_%s" % f["id"]), f["x"], f["y"], z, rot=math.degrees(f["rest"]), scale=(f["len"] / 78.0, f["rBase"] / 11.5, 0.75))
-    for i, t in enumerate(q for q in L["standups"] if q.get("level") == 2):
-        name = "standup_%d_glow" % t["id"]
-        ob = AA.make_alien_drop_target(name=name) if ALIEN else A.make_drop_target(name=name, letter=D["letters"][i])
-        place(ob, t["x"], t["y"], z, rot=math.degrees(t["angle"]), scale=(1.0, 0.9, 0.78))
-
-
 # ----------------------------------------------------------------------------- merge + export
 DYNAMIC = re.compile(
     r"^(playfield|flipper_[LR]|bumper_\d_(ring|cap)|droptarget_\d|spinner_plate|spinner_R_plate|vinyl_disc|mic_stand|truss_head_\d|truss_banner|gate_(shooter|top)_flap|plunger|"
     r"skull|skull_eye_[LR]|roxy|roxy_torso|roxy_head|roxy_arm_R|roxy_skirt|amp_\d_cone_\d|heli|heli_rotor|heli_tail_rotor|heli_beacon|"
-    r"flipper_[UTDE]|m16_gun|cuchi_door|glass|apron_art|backpanel_art|sign_\w+_face|flag_\w+_cloth|"
+    r"flipper_[UTAB]|boat_\d|invader_\d|robot|m16_gun|cuchi_door|glass|apron_art|backpanel_art|sign_\w+_face|flag_\w+_cloth|"
     r"mothership|mothership_ring|mothership_beam|robot_torso|robot_head|robot_arm_R|tank_turret|tank_barrel|"
     r"laser_\d_head|radar_dish|saucer_\d|alien_\d|"
     r".*_glow|.*_plastic)$")
@@ -752,7 +751,7 @@ def finalize():
     objs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     # flatten the hierarchy (the skull keeps its eyes)
     for o in objs:
-        if o.parent is not None and not re.match(r"^(skull_eye_|roxy_|heli_|robot_(head|arm_R|eye_glow|gun_glow)$|tank_(barrel|muzzle_glow)$|mothership_(ring|glow)$|laser_\d_glow$|saucer_\d_glow$)", o.name):
+        if o.parent is not None and not re.match(r"^(skull_eye_|roxy_|heli_|robot_(torso|head|arm_R|eye_glow|gun_glow)$|tank_(barrel|muzzle_glow)$|mothership_(ring|glow)$|laser_\d_glow$|saucer_\d_glow$|invader_\d_glow$)", o.name):
             mw = o.matrix_world.copy()
             o.parent = None
             o.matrix_world = mw
@@ -836,7 +835,6 @@ elif ALIEN:
     build_apron_art()
     build_backpanel_art()
     build_mechs_alien()
-    build_deck()
     # gunmetal flippers and dark rubbers on the shared mechanics
     swap = {"red_paint": "space_flipper", "rubber_red": "rubber_black"}
     for o in bpy.context.scene.objects:
@@ -847,7 +845,6 @@ elif ALIEN:
 else:
     build_ramp()
     build_mechs()
-    build_deck()
     for i, x in enumerate((181, 369)):
         place(A2.make_speaker_wedge(name="wedge%d" % i), x, 1060, 40, scale=(0.6, 0.6, 0.6))
 finalize()

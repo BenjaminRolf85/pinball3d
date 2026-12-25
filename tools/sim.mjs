@@ -50,6 +50,16 @@ export function playGame(seed, opts = {}) {
       const cur = g.phys.flippers.find((f) => f.button === id).pressed;
       if (press !== cur) g.flipper(id, press);
     }
+    if (g.solo) { // bot guitarist: hits most notes, a little off the beat
+      for (const n of g.solo.notes) { if (n.bot === undefined) n.bot = n.t + (rng() - 0.5) * 0.26; if (!n.res && !n.tried && g.time >= n.bot) { n.tried = true; g.flipper(n.side, true); g.flipper(n.side, false); } }
+      hold.L = hold.R = 0; g.update(dt); t += dt; continue;
+    }
+    if (g.flight) { // bot pilot: heads for the zone on the pilot's course, not perfectly
+      const f = g.flight, z = f.course, d = z ? z.x - f.x - f.vx * 0.35 : 0;
+      g.flipper('L', d < -14); g.flipper('R', d > 14);
+      hold.L = hold.R = 0; g.update(dt); t += dt; continue;
+    }
+    if (g.aim && g.time - g.aim.t0 > 0.4 + rng() * 2) g.flipper('L', true);
     if (g.state === 'playing' && g.phys.ballsInShooter() > 0 && !g.phys.balls.some((b) => b.auto)) {
       plungeT += dt;
       if (plungeT > 0.6 && !g.plunger.held) g.plungerDown();
@@ -77,7 +87,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(`games ${N}  wall ${(Date.now() - t0) / 1000}s  timeouts ${timeouts}`);
   console.log(`score median ${scores[N >> 1]}  avg ${Math.round(avg(scores))}  max ${scores[N - 1]}  min ${scores[0]}`);
   console.log(`game time avg ${avg(times).toFixed(1)}s  per ball ${(avg(times) / 3).toFixed(1)}s`);
-  const keys = TABLE === 'alien' ? ['bumper', 'sling', 'dropTarget', 'bankComplete', 'rampEnter', 'rampDone', 'orbit', 'spinner', 'scoopEnter', 'tunnel', 'frenzy', 'robotBash', 'robotDown', 'battery', 'laserReady', 'laserFire', 'shipHit', 'shipDown', 'abduct', 'multiballStart', 'jackpot', 'superJackpot', 'waveStart', 'waveDone', 'waveFail', 'counterStart', 'standup', 'outlane', 'drainBall', 'ballSaved', 'ballSearch', 'extraBall', 'kickback', 'deckLift', 'deckTarget', 'deckDone', 'deckExit'] : TABLE === 'rotor' ? ['bumper', 'sling', 'dropTarget', 'bankComplete', 'rampEnter', 'rampDone', 'diverter', 'orbit', 'spinner', 'scoopEnter', 'kheSanh', 'village', 'missionStart', 'missionDone', 'missionFail', 'lock', 'multiballStart', 'jackpot', 'superJackpot', 'tunnelEnter', 'tunnelTarget', 'tunnelDone', 'tunnelExit', 'cuchiLit', 'laneComplete', 'outlane', 'drainBall', 'ballSaved', 'ballSearch', 'extraBall', 'kickback'] : ['bumper', 'sling', 'dropTarget', 'bankComplete', 'rampEnter', 'rampDone', 'rampFail', 'orbit', 'spinner', 'skullEat', 'lock', 'multiballStart', 'jackpot', 'superJackpot', 'rollover', 'laneComplete', 'skillShot', 'outlane', 'drainBall', 'ballSaved', 'ballSearch', 'extraBall', 'eleven', 'tunnel', 'frenzy', 'kickback', 'standup', 'elevenTargets', 'scoopEnter', 'songStart', 'songDone', 'songFail', 'finaleStart', 'disc', 'bash', 'scratch', 'deckLift', 'deckTarget', 'deckDone', 'deckExit'];
+  const keys = TABLE === 'alien' ? ['bumper', 'waveStart', 'invaderDown', 'cityHit', 'shieldHit', 'shieldDown', 'recharge', 'portal', 'tankLoad', 'robotBash', 'tunnel', 'robotDown', 'waveDone', 'tractor', 'shipHit', 'shipDown', 'counterStart', 'standup', 'skillShot', 'drainBall', 'ballSaved', 'ballSearch', 'extraBall'] : TABLE === 'rotor' ? ['splash', 'boatHit', 'boatTaken', 'flightStart', 'rescue', 'flightDone', 'flightFail', 'flak', 'dustoff', 'dropTarget', 'bankComplete', 'rampEnter', 'orbit', 'spinner', 'scoopEnter', 'kheSanh', 'village', 'missionStart', 'missionDone', 'missionFail', 'multiballStart', 'jackpot', 'superJackpot', 'tunnelEnter', 'tunnelDone', 'outlane', 'drainBall', 'ballSaved', 'ballSearch', 'extraBall', 'insaneStart'] : ['bumper', 'sling', 'dropTarget', 'bankComplete', 'rampEnter', 'rampDone', 'rampFail', 'orbit', 'spinner', 'skullEat', 'lock', 'multiballStart', 'jackpot', 'superJackpot', 'rollover', 'laneComplete', 'skillShot', 'outlane', 'drainBall', 'ballSaved', 'ballSearch', 'extraBall', 'eleven', 'tunnel', 'frenzy', 'kickback', 'standup', 'elevenTargets', 'scoopEnter', 'songStart', 'songDone', 'songFail', 'finaleStart', 'disc', 'bash', 'scratch', 'soloStart', 'soloHit', 'soloMiss', 'soloEnd', 'surfStart', 'surfClap', 'surfEnd'];
   console.log(keys.map((k) => `${k}:${((agg[k] || 0) / N).toFixed(2)}`).join('  '));
   const r = playGame(7, { trace: 4000 });
   fs.writeFileSync(process.argv[3] || 'build/trace.svg', layoutSvg(r.trace.slice(0, 6), TABLE === 'rotor' ? buildRotorLayout() : TABLE === 'alien' ? buildAlienLayout() : buildRiffLayout()));

@@ -21,7 +21,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "assets", TABLE, "table.glb"))
 
 # things that move away from the playfield or let light through do not leave a baked shadow
-SKIP = re.compile(r"^(playfield|glass|flipper_\w+|droptarget_\d|gate_\w+|plunger|spinner\w*|mothership\w*|heli\w*|saucer\w*|truss\w*|backpanel\w*|apron\w*|deck\w*|flipper_[DE]|standup_2\d\w*)")
+SKIP = re.compile(r"^(playfield|glass|flipper_\w+|droptarget_\d|gate_\w+|plunger|spinner\w*|mothership\w*|heli\w*|saucer\w*|truss\w*|backpanel\w*|apron\w*|robot\w*|invader\w*|boat\w*)")
 for o in list(bpy.context.scene.objects):
     if o.type == "MESH" and SKIP.match(o.name):
         o.hide_render = True

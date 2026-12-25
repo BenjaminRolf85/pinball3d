@@ -1,13 +1,11 @@
-// ROTORSTURM — its own table layout (Vietnam 1968). Millimetres, origin bottom-left, +y up-table.
-// The lower third (flippers, slings, in/outlanes, shooter lane, arch and orbits) is the proven
-// geometry of the first table; everything above it is new:
-//   - helipad (level 2, +60 mm) upper left with the helicopter and a physical 3-ball lock,
-//     reached by the "Hueyeinsatz" wire ramp that spirals around it
-//   - supply ramp on the right with an M16 diverter at its apex (returns to either inlane)
-//   - Khe Sanh base scoop in the right island, village scoop upper right, sunken helmet saucer
-//   - Cu Chi tunnel entrance in the right orbit, leading into a tunnel under glass (level 0)
-//     with its own mini flipper
-//   - third flipper on the right orbit wall, star pop bumpers, E-V-A-C drops, radio standups
+// ROTORSTURM — rescue flights over the jungle (Vietnam 1968). Millimetres, origin bottom-left, +y up-table.
+// A tactical table. What sets it apart from the other two:
+//   - no slingshots, no pop bumpers, no top lanes: four flippers at the bottom (a second pair where
+//     other tables kick the ball around), so shots are caught and aimed
+//   - a river winds through the upper jungle and carries the ball along; two supply boats drift on it
+//   - the helicopter on the pad is flown by the player: ball on the hook, soldiers to pick up
+//   - helipad (level 2) upper left, supply ramp with the M16 diverter, Khe Sanh base, village,
+//     sunken helmet, and the Cu Chi tunnel under glass (level 0) with its own mini flipper
 
 import { buildLayout } from './layout.js';
 
@@ -20,6 +18,9 @@ export const ROTOR = {
   lockSlots: [[150, 872], [125, 870], [100, 868]],
   heli: { x: 130, y: 918 },
   tunnel: { x0: 182, x1: 298, y0: 300, y1: 420, z: -36 },
+  // landing zones: three of them call for help on every flight
+  zones: [[118, 700], [316, 500], [322, 716], [232, 900], [176, 470], [330, 610], [236, 640]],
+  flight: { x0: 60, x1: 420, y0: 440, y1: 930, z: 128 },
 };
 
 export function buildRotorLayout() {
@@ -35,12 +36,18 @@ export function buildRotorLayout() {
   // the first table's feeder guide toward the pin-up would point into the new ramp mouth
   L.walls = L.walls.filter((w) => !(w.pts[0][0] === 82 && w.pts[0][1] === 675));
 
-  // ------------------------------------------------------------ pop bumpers (stars) moved right of the helipad
-  L.bumpers = [
-    { id: 0, x: 225, y: 858, r: 26 },
-    { id: 1, x: 318, y: 866, r: 26 },
-    { id: 2, x: 272, y: 796, r: 26 },
-  ];
+  // ------------------------------------------------------------ no pops, slings or lanes on this table
+  L.bumpers = [];
+  L.slings = [];
+  L.walls = L.walls.filter((w) => w.kind !== 'guide');
+  L.sensors = L.sensors.filter((q) => !q.id.startsWith('lane'));
+  // second flipper pair above the first, sandbag posts behind their pivots
+  for (const [id, x, side] of [['A', 86, -1], ['B', 394, 1]]) {
+    L.flippers.push({ id, button: side < 0 ? 'L' : 'R', side, x, y: 312, len: 64, rBase: 10, rTip: 6.5, rest: side < 0 ? rad(-34) : rad(214), up: side < 0 ? rad(24) : rad(156) });
+    L.posts.push({ x: x + side * -2, y: 336, r: 9, e: 0.45 });
+  }
+  // the river: springs below the arch, winds past the pad and leaves over the rapids right of the star bank
+  L.flows = [{ id: 'river', w: 62, v: 0.5, k: 3.4, pts: [[250, 1012], [222, 958], [226, 900], [276, 856], [328, 820], [334, 772], [318, 716]] }];
 
   // ------------------------------------------------------------ helmet saucer + two radio standups
   const helmet = { x: 240, y: 612 };
@@ -71,9 +78,6 @@ export function buildRotorLayout() {
   // ------------------------------------------------------------ village scoop pocket (upper right, between pops and orbit wall)
   L.walls.push({ pts: [[344, 860], [344, 975], [390, 962]], r: 2, e: 0.35, kind: 'wall', h: 24 });
   L.village = { x: 379, y: 896 };
-
-  // ------------------------------------------------------------ third flipper on the right orbit wall
-  L.flippers.push({ id: 'U', button: 'R', side: 1, x: 402, y: 708, len: 62, rBase: 10, rTip: 6.5, rest: rad(200), up: rad(162) });
 
   // ------------------------------------------------------------ scoops set into the island faces
   // left island: US base Khe Sanh (where the first table had its drop targets)
@@ -160,7 +164,7 @@ export function buildRotorLayout() {
   L.spinners = [L.spinner, { x: 429, y: 600, w: 34 }];
 
   // ------------------------------------------------------------ lamps: rebuild the insert set for this table
-  const keep = new Set(['shootAgain', 'laneA', 'laneM', 'laneP', 'inL', 'inR', 'outL', 'outR', 'eleven0', 'eleven1']);
+  const keep = new Set(['shootAgain', 'inL', 'inR', 'outL', 'outR', 'eleven0', 'eleven1']);
   const lights = L.lights.filter((l) => keep.has(l.id));
   const Lt = (id, x, y, o = {}) => lights.push({ id, x, y, r: 9, color: 'orange', shape: 'circle', ...o });
   for (const l of lights) if (l.id.startsWith('eleven')) { const t = L.standups[+l.id.slice(-1)]; l.x = t.x + t.nx * 17; l.y = t.y + t.ny * 17; l.color = 'blue'; }
@@ -173,6 +177,7 @@ export function buildRotorLayout() {
   Lt('supplyArrow', 334, 508, { r: 13, shape: 'arrow', color: 'orange', rot: -18 });
   Lt('kheSanhArrow', r1(L.kheSanh.x + L.kheSanh.nx * 40), r1(L.kheSanh.y + L.kheSanh.ny * 40), { r: 10, shape: 'arrow', color: 'red', rot: r1((Math.atan2(-L.kheSanh.nx, -L.kheSanh.ny) * 180) / Math.PI) });
   Lt('villageArrow', 380, 840, { r: 9, shape: 'arrow', color: 'amber', rot: 0 });
+  // rescued on this flight, and the landing zones that call
   Lt('lock1', 190, 604, { r: 6, color: 'green' });
   Lt('lock2', 200, 592, { r: 6, color: 'green' });
   Lt('lock3', 210, 580, { r: 6, color: 'green' });

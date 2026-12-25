@@ -11,16 +11,16 @@ import { cssColor, rng } from '../playfieldArt.js';
 const TXT = {
   de: {
     title: 'ERDABWEHR', subtitle: 'VERTEIDIGT DIE ERDE',
-    beam: 'STRAHLENFELD', ship: 'MUTTERSCHIFF', tank: 'PANZER', ramp: 'LASERRAMPE', cross: 'KREUZRAMPE', battery: 'LASERBATTERIE',
-    robot: 'ROBOTER', waves: 'WELLEN', waveNames: ['UNTERTASSEN', 'ROBO-STURM', 'SPERRFEUER', 'ABFANGJÄGER', 'BODENTRUPPEN'],
+    beam: 'STRAHLENFELD', ship: 'MUTTERSCHIFF', tank: 'GESCHÜTZ', cells: 'REAKTOR', line: 'VERTEIDIGUNGSLINIE', portal: 'PORTAL',
+    robot: 'ROBOTER', waves: 'WELLEN', waveNames: ['SCHWARM', 'TRUPPEN', 'ROBOTER', 'ARMADA', 'MUTTERSCHIFF'],
     energy: 'ENERGIE', overload: 'ÜBERLADUNG', bonus: 'BONUS', multiplier: 'MULTIPLIKATOR', again: 'NOCHMAL',
     shield: 'SCHILD', extra: 'EXTRAKUGEL', jackpot: 'JACKPOT', superJ: 'SUPER', lock: 'ENTFÜHRUNG', launch: 'START',
     targets: 'ALIEN-ZIELE', sector: 'SEKTOR', armor: 'PANZERUNG',
   },
   en: {
     title: 'ERDABWEHR', subtitle: 'DEFEND THE EARTH',
-    beam: 'BEAM PAD', ship: 'MOTHERSHIP', tank: 'TANK', ramp: 'LASER RAMP', cross: 'CROSS RAMP', battery: 'LASER BATTERY',
-    robot: 'ROBOT', waves: 'WAVES', waveNames: ['SAUCERS', 'ROBOT ASSAULT', 'BARRAGE', 'INTERCEPTORS', 'GROUND TROOPS'],
+    beam: 'BEAM PAD', ship: 'MOTHERSHIP', tank: 'CANNON', cells: 'REACTOR', line: 'DEFENCE LINE', portal: 'PORTAL',
+    robot: 'ROBOT', waves: 'WAVES', waveNames: ['SWARM', 'TROOPS', 'ROBOT', 'ARMADA', 'MOTHERSHIP'],
     energy: 'ENERGY', overload: 'OVERLOAD', bonus: 'BONUS', multiplier: 'MULTIPLIER', again: 'SHOOT AGAIN',
     shield: 'SHIELD', extra: 'EXTRA BALL', jackpot: 'JACKPOT', superJ: 'SUPER', lock: 'ABDUCTION', launch: 'LAUNCH',
     targets: 'ALIEN TARGETS', sector: 'SECTOR', armor: 'ARMOUR',
@@ -600,13 +600,6 @@ export function paintAlien(hp, layout) {
 
   // ================================================================== 8. battle scene
   // human defenders in the city fire cyan lasers up both orbits; saucers circle above
-  laser(108, 392, 55, 631, cyan, 1.4, 0.75);
-  laser(330, 410, 429, 617, cyan, 1.3, 0.65);
-  burst(55, 631, 5, cyan, 9, 3);
-  burst(429, 617, 5, cyan, 9, 7);
-  cannon(108, 392, 9, 103);
-  tankTop(330, 410, 8, 50, 64);
-  saucer(100, 676, 12, -8);
   saucer(126, 1002, 10, 12);
   saucer(404, 1010, 11, -14);
   alien(368, 890, 30, -1, null);
@@ -619,53 +612,20 @@ export function paintAlien(hp, layout) {
   }
 
   // ================================================================== 9. lane guides, hazard stripes, robot ring, shield arc
-  chevrons(51, 372, 4, 18, 90, cyan, 8, 0.65);             // left orbit entry
-  chevrons(429, 372, 4, 18, 90, cyan, 8, 0.65);            // right orbit entry
-  chevrons(51, 790, 2, 16, 90, acid, 8, 0.55);
-  chevrons(429, 762, 2, 16, 90, acid, 8, 0.55);
-  chevrons(59, 336, 3, 16, -90, cyan, 7, 0.55);            // inlanes: down to the flippers
-  chevrons(421, 336, 3, 16, -90, cyan, 7, 0.55);
+  // the battlefield: a perspective-free war map with sectors, the defence line and four portals
+  c.save(); c.strokeStyle = rgba(violet, 0.32); c.lineWidth = 0.6 * S;
+  for (let x = 60; x <= 420; x += 60) path(c, [[x, 330], [x, 900]], false), c.stroke();
+  for (let y = 360; y <= 900; y += 60) path(c, [[34, y], [446, y]], false), c.stroke();
+  c.restore();
+  hazard([[34, 312], [446, 312], [446, 322], [34, 322]], red);
+  for (const q of layout.portals || []) {
+    const col = q.id === 'A' || q.id === 'D' ? acid : cyan, x = q.x - q.nx * 8;
+    c.save(); c.globalCompositeOperation = 'lighter'; softGlow(c, x, q.y, 62, col, 0.42); c.restore();
+    for (let k = 0; k < 4; k++) ring(c, x, q.y, 26 + k * 9, col, 1.4 - k * 0.25, 0.8 - k * 0.17, q.nx > 0 ? -80 : 100, q.nx > 0 ? 80 : 260, k % 2 ? [3, 3] : undefined);
+    txt(`${T.portal} ${'ABBA'['ABCD'.indexOf(q.id)]}`, q.x + q.nx * 36, q.y - 17, 5.4, col, { font: 'display', maxW: 34, plate: true });
+  }
   for (let y = 120; y < 760; y += 30) { c.save(); c.fillStyle = rgba(cyan, 0.3); c.fillRect(X(498.5), Y(y + 14), 3 * S, 14 * S); c.restore(); }
   chevrons(500, 790, 3, 18, 90, acid, 9, 0.5);
-  // ramp mouths: chevrons inside the open U, pointing up the ramp
-  for (const r of (layout.rails || []).filter((q) => q.entry)) {
-    const d = Math.atan2(r.entry.dir[1], r.entry.dir[0]) / DEG;
-    const col = r.id === 'cross' ? acid : cyan;
-    chevrons(r.path[0][0] + r.entry.dir[0] * 8, r.path[0][1] + r.entry.dir[1] * 8, 3, 13, d, col, 10, 0.85);
-  }
-  // tank pocket: hazard band across the mouth
-  hazard([[76, 834], [148, 834], [148, 843], [76, 843]], amber);
-  // robot: hazard ring around its stance
-  {
-    const Rb = A.robot;
-    c.save();
-    for (let k = 0; k < 24; k++) {
-      c.beginPath(); c.arc(X(Rb.x), Y(Rb.y), 38 * S, (k / 24) * Math.PI * 2, ((k + 0.5) / 24) * Math.PI * 2);
-      c.lineWidth = 3.2 * S; c.strokeStyle = k % 2 ? 'rgba(10,6,8,0.9)' : rgba(red, 0.75); c.stroke();
-    }
-    c.restore();
-  }
-  // laser battery: charge bar behind the three lamps
-  {
-    const bat = ['battery0', 'battery1', 'battery2'].map((id) => lamp[id]).filter(Boolean);
-    if (bat.length) {
-      const x = bat[0].x, y0 = Math.min(...bat.map((b) => b.y)) - 8, y1 = Math.max(...bat.map((b) => b.y)) + 8;
-      c.save(); c.shadowColor = cyan; c.shadowBlur = 8 * S;
-      const g = c.createLinearGradient(0, Y(y0), 0, Y(y1));
-      g.addColorStop(0, rgba(cyan, 0.25)); g.addColorStop(1, rgba(cyan, 0.75));
-      c.fillStyle = g; c.fillRect(X(x - 2), Y(y1), 4 * S, (y1 - y0) * S);
-      c.restore();
-    }
-    const sh = ['eleven0', 'eleven1'].map((id) => lamp[id]).filter(Boolean);
-    if (sh.length === 2) {
-      c.save(); c.strokeStyle = rgba(cyan, 0.7); c.lineWidth = 1 * S; c.shadowColor = cyan; c.shadowBlur = 5 * S;
-      for (const s of [-1, 1]) {
-        c.beginPath(); c.arc(X(sh[0].x), Y((sh[0].y + sh[1].y) / 2), ((sh[1].y - sh[0].y) / 2 + 9) * S, (s < 0 ? 200 : -20) * DEG, (s < 0 ? 160 : 20) * DEG, s < 0);
-        c.stroke();
-      }
-      c.restore();
-    }
-  }
   // shield arc between the flippers: a band of hex cells
   {
     const cx = 240, cy = 214, r0 = 58, r1 = 68;
@@ -707,7 +667,7 @@ export function paintAlien(hp, layout) {
   // ================================================================== 11. lettering
   // title banner
   {
-    const y = 276, x = 240;
+    const y = 290, x = 240;
     c.save();
     const pts = [[134, y - 14], [346, y - 14], [356, y], [346, y + 14], [134, y + 14], [124, y]];
     path(c, pts); c.fillStyle = 'rgba(5,3,14,0.88)'; c.fill();
@@ -723,35 +683,11 @@ export function paintAlien(hp, layout) {
   // beam pad (left of the ring) and mothership (right of the ring, next to the hull lamps)
   arcTxt(T.beam, pad.x, pad.y, 50, 180, 7.5, acid, { outward: true, font: 'display', spacing: 0.1 });
   arcTxt(T.ship, pad.x, pad.y, 50, 0, 6.6, red, { outward: false, font: 'display', spacing: 0.1 });
-  // tank
-  txt(T.tank, 96, 806, 8, amber, { font: 'display', plate: true, maxW: 32 });
-  // ramps: vertical along the outside of each mouth
-  for (const r of (layout.rails || []).filter((q) => q.entry)) {
-    const d = Math.atan2(r.entry.dir[1], r.entry.dir[0]) / DEG;
-    const m = r.path[0];
-    const side = m[0] < 240 ? -1 : 1;
-    const px = r.entry.dir[1] * side, py = -r.entry.dir[0] * side; // outward normal
-    const isCross = r.id === 'cross';
-    txt(isCross ? T.cross : T.ramp, m[0] + px * 46 + r.entry.dir[0] * 30, m[1] + py * 46 + r.entry.dir[1] * 30, 6.8, isCross ? acid : cyan,
-      { font: 'display', rot: -d, plate: true, maxW: 52 });
-  }
-  if (lamp.crossJackpot) txt(T.jackpot, lamp.crossJackpot.x - 11, lamp.crossJackpot.y, 5.8, chrome, { align: 'right', maxW: 30 });
-  if (lamp.jackpot) txt(T.jackpot, lamp.jackpot.x + 11, lamp.jackpot.y, 5.8, chrome, { align: 'left', maxW: 30 });
-  // shield targets (left wall) and laser battery (right wall)
-  if (lamp.eleven0 && lamp.eleven1) txt(T.shield, lamp.eleven0.x + 2, (lamp.eleven0.y + lamp.eleven1.y) / 2, 6.5, cyan, { font: 'display', plate: true, maxW: 28 });
-  if (lamp.battery0) txt(T.battery, lamp.battery0.x, lamp.battery0.y - 21, 5.8, cyan, { font: 'display', plate: true, maxW: 42 });
-  // robot
-  txt(T.robot, A.robot.x - 58, A.robot.y + 10, 6.5, red, { font: 'display', plate: true, maxW: 26 });
-  // alien bank
-  if (layout.dropTargets && layout.dropTargets.length) txt(T.targets, 240, 478, 5.8, acid, { maxW: 44, spacing: 0.08 });
-  // waves: names to the left of the fan
-  {
-    const ws = ['w0', 'w1', 'w2', 'w3', 'w4'].map((id) => lamp[id]).filter(Boolean);
-    if (ws.length) {
-      txt(T.waves, ws[0].x, ws[0].y - 17, 7, amber, { font: 'display', plate: true, maxW: 40 });
-      ws.forEach((l, i) => txt(`${i + 1} ${T.waveNames[i]}`, l.x - 11, l.y - (i === 4 ? 4 : 0), 6.8, '#ffe9b0', { align: 'right', maxW: 56, glow: 0.4 }));
-    }
-  }
+  txt(T.tank, 126, 500, 7, amber, { font: 'display', plate: true, maxW: 40 });
+  txt(T.line, 240, 333, 6, red, { font: 'display', maxW: 130, spacing: 0.2 });
+  if (lamp.cell0) txt(T.cells, lamp.cell1.x - 12, lamp.cell1.y, 6.2, cyan, { font: 'display', rot: -90, plate: true, maxW: 44 });
+  // the five waves under their lamps
+  ['w0', 'w1', 'w2', 'w3', 'w4'].forEach((id, i) => { const l = lamp[id]; if (l) txt(T.waveNames[i], l.x, l.y - 15, 5.2, i === 2 ? red : amber, { maxW: 32, glow: 0.4 }); });
   // energy
   if (lamp.vu10) {
     txt(T.energy, lamp.vu10.x + 24, (lamp.vu0.y + lamp.vu10.y) / 2, 7.5, cyan, { font: 'display', rot: -90, maxW: 90 });
@@ -759,18 +695,12 @@ export function paintAlien(hp, layout) {
   }
   if (lamp.extraBall) txt(T.extra, lamp.extraBall.x + 12, lamp.extraBall.y, 6, chrome, { align: 'left', maxW: 38, alpha: 0.9 });
   if (lamp.superJackpot) txt(T.superJ, lamp.superJackpot.x + 10, lamp.superJackpot.y, 5.6, chrome, { align: 'left', maxW: 20, alpha: 0.9 });
-  // top lanes
-  txt('U   F   O', 275, 1004, 13, acid, { font: 'display', glow: 0.7 });
-  // orbits
-  txt('ORBIT', 55, 432, 8, cyan, { font: 'display', rot: -90 });
-  txt('ORBIT', 425, 432, 8, cyan, { font: 'display', rot: -90 });
   // bonus row
-  txt(T.bonus, 152, 240, 8, amber, { font: 'display', maxW: 40 });
+  txt(T.bonus, 152, 238, 8, amber, { font: 'display', maxW: 40 });
   txt(T.multiplier, 330, 240, 5.6, amber, { font: 'display', maxW: 40 });
   txt(T.again, 240, 157, 5.6, red, { maxW: 40, spacing: 0.1 });
-  // outlane shields
-  txt(T.shield, 19, 318, 7, cyan, { font: 'display', rot: -90, maxW: 50 });
-  txt(T.shield, 461, 318, 7, cyan, { font: 'display', rot: -90, maxW: 50 });
+  txt(T.shield, 20, 300, 6.4, cyan, { font: 'display', maxW: 34 });
+  txt(T.shield, 460, 300, 6.4, cyan, { font: 'display', maxW: 34 });
   // shooter lane
   txt(T.launch, 500, 220, 7, cyan, { font: 'display', rot: -90, maxW: 60, alpha: 0.8 });
 }
