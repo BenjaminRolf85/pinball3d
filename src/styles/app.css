@@ -200,6 +200,11 @@ body {
 }
 .nudge-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 .app[data-state="playing"][data-touch="on"] .nudge-btn { display: inline-flex; }
+/* phones held upright: the nudge button sits between the hints, so these go on two lines */
+@media (max-width: 40rem) and (orientation: portrait) {
+  .touch-hints { align-items: flex-end; padding-block: 0 calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); }
+  .hint { width: min-content; min-width: calc(2 * var(--touch)); min-height: var(--touch); display: grid; place-items: center; padding: var(--sp-1) var(--sp-3); line-height: var(--lh-tight); text-align: center; }
+}
 
 .plunger-meter {
   position: absolute;
@@ -544,6 +549,10 @@ body {
   .logo { font-size: clamp(3rem, 6.5vw, 6rem); }
 }
 @media (max-width: 40rem) {
+  /* all three switches share one row, in German too, and use its full width as thumb targets */
+  .settings { gap: var(--sp-2); }
+  .setting { flex: 1 1 auto; }
+  .seg button { flex: 1 1 auto; min-width: 0; min-height: calc(var(--touch) - var(--sp-1)); padding-inline: var(--sp-2); letter-spacing: 0.04em; }
   .screen { gap: var(--sp-4); padding-block: var(--sp-4); }
   .plate { padding: var(--sp-4); gap: var(--sp-3); }
   .title-block { margin-top: var(--sp-2); }

@@ -38,10 +38,19 @@ for (const [w, h] of [[390, 664], [375, 553], [360, 640], [844, 340]]) {
   });
   check(`start menu fits ${w}x${h}`, m.top && m.cards && m.play && m.names, JSON.stringify(m));
 }
+// the three switches share one row, in the longer German wording too
+await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
+check('settings in one row', await page.evaluate(() => new Set([...document.querySelectorAll('#screen-start .setting')].map((e) => Math.round(e.getBoundingClientRect().top))).size === 1));
 await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
 await page.tap('#btn-play');
 await page.waitForTimeout(600);
 check('game started', await page.evaluate(() => window.__rg.game.state === 'playing'));
+for (const w of [390, 360]) { // hints and nudge button side by side, nothing covers the lettering
+  await page.setViewportSize({ width: w, height: 844 }); await page.waitForTimeout(150);
+  const g = await page.evaluate(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(); const l = q('#hint-l'), n = q('#btn-nudge'), r = q('#hint-r'); return n.width ? [n.left - l.right, r.left - n.right].map(Math.round) : [99, 99]; });
+  check(`hints clear of the nudge button at ${w}`, Math.min(...g) >= 4, g.join(' / ') + ' px');
+}
+await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
 check('audio running', await page.evaluate(() => window.__rg.audio.ctx && window.__rg.audio.ctx.state === 'running'));
 // touch: left / right halves
 const box = await page.locator('#stage').boundingBox();
