@@ -59,12 +59,12 @@ for (const id of TABLE_IDS) {
   if (!have) { console.warn('missing assets for table', id); continue; }
   for (const f of ['table.glb', 'playfield_base.jpg']) fs.copyFileSync(path.join(root, 'assets', id, f), path.join(dist, 'assets', id, f));
   const b64 = (f) => fs.readFileSync(path.join(root, 'assets', id, f)).toString('base64');
-  const artKeys = { scene: 'art_scene.webp', apron: 'art_apron.webp', soldierL: 'art_soldier_left.webp', soldierR: 'art_soldier_right.webp' };
+  const artKeys = { ao: 'playfield_ao.jpg', scene: 'art_scene.webp', apron: 'art_apron.webp', soldierL: 'art_soldier_left.webp', soldierR: 'art_soldier_right.webp' };
   const art = [];
   for (const [k, f] of Object.entries(artKeys)) {
     if (!fs.existsSync(path.join(root, 'assets', id, f))) continue;
     fs.copyFileSync(path.join(root, 'assets', id, f), path.join(dist, 'assets', id, f));
-    art.push(`${k}:"data:image/webp;base64,${b64(f)}"`);
+    art.push(`${k}:"data:image/${f.endsWith('.jpg') ? 'jpeg' : 'webp'};base64,${b64(f)}"`);
   }
   const part = `${JSON.stringify(id)}:{glb:"data:model/gltf-binary;base64,${b64('table.glb')}",base:"data:image/jpeg;base64,${b64('playfield_base.jpg')}",art:{${art.join(',')}}}`;
   // per-table script: fallback for hosts that cannot serve .glb files

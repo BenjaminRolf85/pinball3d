@@ -7,6 +7,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { paintPlayfield, shapeSprite, cssColor, LAMP_COLORS } from './playfieldArt.js';
+import { buildEnvironment, buildRoom, Lacquer, mirrorBall, buildPlastics, buildMarquee, buildGrade } from './render-look.js';
+import { buildExtras, frameExtras, buildDeck } from './render-extras.js';
 import { installAlien, frameAlien, alienAnchor } from './render-alien.js';
 import { rampPointAt } from './physics.js';
 
@@ -37,10 +39,13 @@ export class Renderer {
     this.ballMeshes = new Map();
     this.jets = [];
     this.ready = false;
+    this.pfMeshes = [];
+    this.lacquer = new Lacquer();
+    this.ballField = { tField: { value: null }, uField: { value: 0.8 }, uSize: { value: new THREE.Vector2(TW, TL) } };
 
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance', stencil: false }));
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 0.95;
+    r.toneMappingExposure = 1.12;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.shadowMap.type = THREE.PCFShadowMap;
 
@@ -74,24 +79,8 @@ export class Renderer {
 
   // ------------------------------------------------------------------ setup
   _env() {
-    const pm = new THREE.PMREMGenerator(this.renderer);
-    const s = new THREE.Scene();
-    s.background = new THREE.Color(0x030305);
-    const panel = (color, k, w, h, pos, look = V(0, 0, 0)) => {
-      const c = new THREE.Color(color).multiplyScalar(k);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, toneMapped: false }));
-      m.position.copy(pos); m.lookAt(look); s.add(m);
-    };
-    panel(0xfff1dd, 9, 3, 1.2, V(0, 4, 0.5));
-    panel(0xff3a1a, 7, 2, 3, V(-5, 1.5, 0));
-    panel(0x3aa0ff, 6, 2, 3, V(5, 1.5, -1));
-    panel(0xff7a2a, 5, 6, 0.6, V(0, 0.8, 5));
-    panel(0xffffff, 4, 5, 0.5, V(0, 2.5, -5));
-    panel(0xff2030, 3, 1, 1, V(-2, 3, -3));
-    panel(0x66c8ff, 3, 1, 1, V(2.5, 3, 3));
-    this.scene.environment = pm.fromScene(s, 0.035).texture;
-    this.scene.environmentIntensity = 0.6;
-    pm.dispose();
+    this.scene.environment = buildEnvironment(this.renderer);
+    this.scene.environmentIntensity = 0.95;
   }
 
   _lights() {
@@ -127,13 +116,9 @@ export class Renderer {
   }
 
   _floor() {
-    const g = new THREE.CircleGeometry(7, 48);
-    const m = new THREE.MeshStandardMaterial({ color: 0x08070a, roughness: 0.42, metalness: 0.4 });
-    const f = new THREE.Mesh(g, m);
-    f.rotation.x = -Math.PI / 2; f.position.y = -0.92;
-    f.receiveShadow = false;
-    this.scene.add(f);
-    this.floorMesh = f;
+    this.room = buildRoom();
+    this.scene.add(this.room.group);
+    this.floorMesh = this.room.group;
   }
 
   _composer() {
@@ -142,13 +127,16 @@ export class Renderer {
     const rt = new THREE.WebGLRenderTarget(Math.max(2, size.x), Math.max(2, size.y), { type: THREE.HalfFloatType, samples: this.quality === 'high' ? 4 : 2 });
     this.composer = new EffectComposer(r, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.36, 0.42, 1.0);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.24, 0.5, 1.12);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.grade = buildGrade();
+    this.composer.addPass(this.grade);
   }
 
   setQuality(q) {
     this.quality = q;
+    this.noMirror = false;
     const high = q === 'high';
     this.renderer.shadowMap.enabled = high;
     this.key.castShadow = high;
@@ -202,6 +190,8 @@ export class Renderer {
       o.castShadow = true; o.receiveShadow = true;
       const m = o.material;
       if (m && m.name && m.name.startsWith('glow')) { o.castShadow = false; }
+      // brushed rather than mirror-flat chrome: long edges read as metal, not as light bars
+      if (m && m.metalness > 0.7 && m.name === 'chrome') m.roughness = Math.max(m.roughness, o.name === 'skull' ? 0.12 : 0.26);
     });
     const find = (n) => root.getObjectByName(n);
     const P = this.parts;
@@ -210,15 +200,18 @@ export class Renderer {
     const pf = find('playfield');
     if (pf) {
       this._baseImage = baseImage;
-      const art = paintPlayfield(this.L, baseImage, this._pfWidth(), this.theme.art, { images: this.artImages, lang: this.lang, texts: this.artTexts });
+      const art = this._paintPf(baseImage);
       this._pfTex = null;
       const tex = new THREE.CanvasTexture(art);
       this._pfTex = tex;
+      this.ballField.tField.value = tex;
       tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.anisotropy = maxAniso;
       tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
       pf.traverse((o) => {
         if (o.isMesh) {
-          o.material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.05, envMapIntensity: 0.7 });
+          o.material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.36, metalness: 0.0, envMapIntensity: 0.5 });
+          this.lacquer.apply(o.material);
+          this.pfMeshes.push(o);
           o.castShadow = false; o.receiveShadow = true;
         }
       });
@@ -295,6 +288,10 @@ export class Renderer {
     this._inserts();
     this._balls();
     this._beams();
+    this.prints = buildPlastics(this);
+    this.marquee = buildMarquee(this, this.pMat.uniforms.uScale);
+    this.deckArt = buildDeck(this);
+    this.extras = buildExtras(this);
     this.paintFaces();
   }
 
@@ -314,10 +311,22 @@ export class Renderer {
     }
   }
 
+  /** Artwork plus the baked contact shadows of everything that stands on the playfield. */
+  _paintPf(base) {
+    const cv = paintPlayfield(this.L, base, this._pfWidth(), this.theme.art, { images: this.artImages, lang: this.lang, texts: this.artTexts });
+    const ao = this.artImages && this.artImages.ao;
+    if (ao) {
+      const c = cv.getContext('2d');
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'multiply'; c.globalAlpha = 0.5;
+      c.drawImage(ao, 0, 0, cv.width, cv.height); c.restore();
+    }
+    return cv;
+  }
+
   /** Repaint the playfield artwork (language switch). */
   repaintPlayfield() {
     if (!this._pfTex) return;
-    const art = paintPlayfield(this.L, this._baseImage, this._pfWidth(), this.theme.art, { images: this.artImages, lang: this.lang, texts: this.artTexts });
+    const art = this._paintPf(this._baseImage);
     this._pfTex.image = art;
     this._pfTex.needsUpdate = true;
   }
@@ -372,7 +381,8 @@ export class Renderer {
   // ------------------------------------------------------------------ balls + trails
   _balls() {
     this.ballGeo = new THREE.SphereGeometry(this.L.ballR * MM, 48, 32);
-    this.ballMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.06, envMapIntensity: 1.6 });
+    this.ballMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, metalness: 1, roughness: 0.05, envMapIntensity: 1.7 });
+    mirrorBall(this.ballMat, this.ballField);
     this.shadowTex = new THREE.CanvasTexture(shapeSprite('soft', 64));
     this.shadowMat = new THREE.MeshBasicMaterial({ map: this.shadowTex, color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false });
     this.shadowGeo = new THREE.PlaneGeometry(0.05, 0.05); this.shadowGeo.rotateX(-Math.PI / 2);
@@ -386,12 +396,12 @@ export class Renderer {
     mesh.castShadow = true;
     const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
     shadow.renderOrder = 1;
-    const N = 14;
+    const N = 10;
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3 * 3), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3 * 3), 3));
     const idx = [];
-    for (let i = 0; i < N - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    for (let i = 0; i < N - 1; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j; idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
     geo.setIndex(idx);
     const trail = new THREE.Mesh(geo, this.trailMat);
     trail.frustumCulled = false; trail.renderOrder = 3;
@@ -410,14 +420,26 @@ export class Renderer {
     geo.setAttribute('aColor', new THREE.BufferAttribute(this.pCol, 3));
     geo.setAttribute('aSize', new THREE.BufferAttribute(this.pSize, 1));
     this.pVel = new Float32Array(N * 3); this.pLife = new Float32Array(N); this.pMax = new Float32Array(N);
-    this.pKind = new Uint8Array(N); this.pBase = new Float32Array(N * 4);
+    this.pKind = new Uint8Array(N); this.pInfo = new Float32Array(N * 3);
+    geo.setAttribute('aInfo', new THREE.BufferAttribute(this.pInfo, 3)); this.pBase = new Float32Array(N * 4);
     this.pNext = 0;
     const mat = new THREE.ShaderMaterial({
       uniforms: { uScale: { value: 600 }, uMax: { value: 180 } },
-      vertexShader: `attribute float aSize; attribute vec3 aColor; varying vec3 vColor; uniform float uScale; uniform float uMax;
-        void main(){ vColor=aColor; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=min(uMax, aSize*uScale/max(0.05,-mv.z)); gl_Position=projectionMatrix*mv; }`,
-      fragmentShader: `varying vec3 vColor;
-        void main(){ float d=length(gl_PointCoord-0.5); float a=smoothstep(0.5,0.05,d); gl_FragColor=vec4(vColor*a*a,1.0); }`,
+      vertexShader: `attribute float aSize; attribute vec3 aColor; attribute vec3 aInfo; varying vec3 vColor; varying vec3 vInfo; uniform float uScale; uniform float uMax;
+        void main(){ vColor=aColor; vInfo=aInfo; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=min(uMax, aSize*uScale/max(0.05,-mv.z)); gl_Position=projectionMatrix*mv; }`,
+      // aInfo: kind, seed, age 0..1. Sparks stay round; flames are licking tongues, smoke is torn by noise.
+      fragmentShader: `varying vec3 vColor; varying vec3 vInfo;
+        float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+        float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+        void main(){
+          vec2 p=gl_PointCoord-0.5; float a;
+          if(vInfo.x>0.5&&vInfo.x<1.5){
+            float w=n(vec2(p.x*5.0+vInfo.y*31.0,p.y*4.0+vInfo.z*5.0+vInfo.y*17.0))-0.5; p.x+=w*0.42*(0.5-p.y); p.y=p.y*0.86-0.05;
+            float half_=0.30*smoothstep(-0.52,0.18,p.y)*smoothstep(0.5,0.2,p.y); a=smoothstep(half_,half_*0.15,abs(p.x))*smoothstep(0.03,0.10,half_);
+          } else if(vInfo.x>2.5&&vInfo.x<3.5){
+            float d=length(p); float w=0.6*n(p*5.0+vInfo.y*37.0+vInfo.z*1.5)+0.4*n(p*11.0-vInfo.y*19.0); a=smoothstep(0.5,0.12,d+(w-0.5)*0.42)*(0.35+0.9*w)*0.62;
+          } else { a=smoothstep(0.5,0.05,length(p)); a*=a; }
+          gl_FragColor=vec4(vColor*a,1.0); }`,
       blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
     });
     this.pMat = mat;
@@ -433,6 +455,7 @@ export class Renderer {
     this.pPos[i * 3] = pos.x; this.pPos[i * 3 + 1] = pos.y; this.pPos[i * 3 + 2] = pos.z;
     this.pVel[i * 3] = vel.x; this.pVel[i * 3 + 1] = vel.y; this.pVel[i * 3 + 2] = vel.z;
     this.pLife[i] = life; this.pMax[i] = life; this.pKind[i] = kind;
+    this.pInfo[i * 3] = kind; this.pInfo[i * 3 + 1] = Math.random();
     this.pBase[i * 4] = color.r; this.pBase[i * 4 + 1] = color.g; this.pBase[i * 4 + 2] = color.b; this.pBase[i * 4 + 3] = size;
   }
 
@@ -476,12 +499,12 @@ export class Renderer {
   lightning(a, b, o = {}) {
     const bolt = this.bolts.find((x) => x.life <= 0) || this.bolts[0];
     bolt.a.copy(a); bolt.b.copy(b);
-    bolt.life = o.dur ?? 0.22; bolt.width = o.width ?? 0.007; bolt.regen = 0; bolt.amp = o.amp ?? 0.12;
+    bolt.life = o.dur ?? 0.22; bolt.width = (o.width ?? 0.007) * 0.7; bolt.regen = 0; bolt.amp = o.amp ?? 0.12;
     bolt.mesh.visible = true;
     // bolt colour: blue-white lightning; on the alien table cyan human lasers, green alien rays, red robot fire
-    const BOLT = { blue: [0.55, 0.85, 1], cyan: [0.3, 0.95, 1], green: [0.45, 1, 0.2], red: [1, 0.12, 0.2], violet: [0.7, 0.3, 1] };
+    const BOLT = { blue: [0.3, 0.66, 1], cyan: [0.3, 0.95, 1], green: [0.45, 1, 0.2], red: [1, 0.12, 0.2], violet: [0.7, 0.3, 1] };
     const bc = BOLT[o.color || (this.theme.id === 'alien' ? 'cyan' : 'blue')] || BOLT.blue;
-    bolt.mesh.material.color.setRGB(bc[0] * 5, bc[1] * 5, bc[2] * 5);
+    bolt.mesh.material.color.setRGB(bc[0] * 1.5, bc[1] * 1.5, bc[2] * 1.5);
     if (this.theme.id === 'alien' && o.amp === undefined) bolt.amp = 0.018;
     this.flashers.storm.v = Math.max(this.flashers.storm.v, o.flash ?? 3);
     if (o.sparks !== false) this.sparksW(b, 10, o.color === 'green' ? this.colors.green : o.color === 'red' ? this.colors.red : this.colors.blue, 2);
@@ -546,6 +569,7 @@ export class Renderer {
   /** Switch to headset rendering: no post-processing, the headset drives the camera. */
   xrBegin(mode) {
     this.xrActive = true;
+    this.lacquer.uniforms.uRefl.value = 0; // one mirror image cannot serve two eyes
     this.xrMode = mode;
     if (mode === 'immersive-ar') {
       // passthrough: the real room is the background, the real floor replaces ours
@@ -673,6 +697,7 @@ export class Renderer {
   slingHit(id, x, y, nx, ny) {
     this.flashers[id === 'L' ? 'slingL' : 'slingR'].v = 8;
     this.glow(`sling_${id}_plastic`, 5);
+    for (const p of this.prints) if (p.kind === 'sling' && p.id === id) p.hit = 1;
     this.sparks(x, y, { count: 10, h: 0.02, color: this.colors.white, speed: 0.8, dir: { x: nx, z: -ny } });
     this.shake(0.18);
   }
@@ -871,6 +896,7 @@ export class Renderer {
     this._lamps(dt, game);
     this._glows(dt, game);
     this._fxUpdate(dt, game);
+    this._look(dt, game);
     if (this.xrActive) {
       // in the headset: plain forward rendering (the XR compositor needs the default framebuffer);
       // point sprites are sized for the eye buffer, not for the page canvas
@@ -884,8 +910,48 @@ export class Renderer {
 
     // adaptive resolution
     this._perf(dt);
+    this._reflect();
     this.composer.render(dt);
   }
+
+  /** Room, printed plastics, marquee bulbs, light pools: everything from render-look and render-extras. */
+  _look(dt, game) {
+    const t = this.time, u = this.room.uniforms;
+    u.uTime.value = t; u.uPulse.value = this.beatPulse; u.uAlarm.value = this.alarmV || 0;
+    this.grade.uniforms.uTime.value = t;
+    for (const p of this.prints) {
+      p.hit = Math.max(0, p.hit - dt * 5);
+      p.mat.emissiveIntensity = (0.26 + 0.05 * Math.sin(t * 1.7 + p.id.length)) * (0.25 + 0.75 * this.gi) + this.beatPulse * 0.08 + p.hit * 0.7;
+    }
+    const m = this.marquee.uniforms;
+    m.uTime.value = (m.uTime.value + dt * (this.multiball ? 1.8 : 0.55)) % 1000;
+    m.uSpeed.value += ((this.multiball || game.state !== 'playing' ? 1 : 0.55) - m.uSpeed.value) * Math.min(1, dt * 2);
+    m.uGain.value = 0.35 + 0.65 * this.gi;
+    this.ballField.uField.value = 0.5 + 0.6 * this.gi;
+    if (this.deckArt) {
+      const on = game.deck && game.deck.ballsUp ? 1 : game.deckLit ? 0.55 + 0.35 * Math.sin(t * 7) : 0;
+      this.deckArt.glow += (on - this.deckArt.glow) * Math.min(1, dt * 6);
+      this.deckArt.print.opacity = 0.5 + 0.45 * this.deckArt.glow;
+    }
+    frameExtras(this, this.extras, this.lacquer.lights, dt, game);
+  }
+
+  /** Mirror image for the playfield's lacquer: half resolution, first thing to go when frames get slow. */
+  _reflect() {
+    const on = !this.xrActive && this.quality === 'high' && !this.noMirror && !this.reduced;
+    this.lacquer.uniforms.uRefl.value = on ? 1 : 0;
+    if (!on) return;
+    const sz = this._sz || (this._sz = new THREE.Vector2());
+    this.renderer.getDrawingBufferSize(sz);
+    const hide = this._hide || (this._hide = [...this.pfMeshes, this.room.group, ...this.inserts, this.marquee.pts]);
+    const balls = []; for (const b of this.ballMeshes.values()) balls.push(b.shadow, b.trail);
+    const us = this.pMat.uniforms.uScale, v = us.value; us.value = v * 0.5;
+    this.lacquer.update(this.renderer, this.scene, this.camera, Math.max(8, sz.x >> 1), Math.max(8, sz.y >> 1), hide.concat(balls));
+    us.value = v;
+  }
+
+  /** Mirror ball at full sparkle for a while (Riffgewitter). */
+  discoParty(sec) { this.extras.party = Math.max(this.extras.party, sec); }
 
   _balls3d(dt, game) {
     const R = this.L.ballR * MM;
@@ -896,6 +962,8 @@ export class Renderer {
       b.seen = true;
       let h = R + (pb.z || 0), x = pb.x, y = pb.y, scale = 1;
       if (pb.level === 0 && this.L.rotor) h = R + this.L.rotor.tunnel.z * MM;
+      const up = pb.level === 2 && this.L.deck ? this.L.deck.z * MM : 0; // on the acrylic deck
+      h += up;
       if (pb.mode === 'held' && pb.show) {
         b.scale = Math.min(1, b.scale + dt * 8);
       } else if (pb.mode === 'held') {
@@ -911,13 +979,15 @@ export class Renderer {
       const sh = b.shadow;
       sh.visible = b.mesh.visible;
       const zz = Math.max(0, pb.z || 0);
-      this.w(x - 0.004 - zz * 0.25, y - 0.004, pb.level === 0 && this.L.rotor ? this.L.rotor.tunnel.z * MM + 0.0009 : pb.mode === 'held' && pb.show && zz > 0.01 ? zz + 0.0009 : 0.0009, sh.position);
+      this.w(x - 0.004 - zz * 0.25, y - 0.004, up ? up + 0.0009 : pb.level === 0 && this.L.rotor ? this.L.rotor.tunnel.z * MM + 0.0009 : pb.mode === 'held' && pb.show && zz > 0.01 ? zz + 0.0009 : 0.0009, sh.position);
       const ss = pb.mode === 'held' && pb.show ? 1 : 1 + zz * 6;
       sh.scale.set(ss * scale, 1, ss * scale);
       // trail
       const sp = Math.hypot(pb.vx, pb.vy) + (pb.mode === 'ramp' ? pb.sv : 0);
-      b.hist.unshift({ x: b.mesh.position.x, y: b.mesh.position.y, z: b.mesh.position.z, s: sp });
-      if (b.hist.length > b.N) b.hist.pop();
+      b.hist.unshift({ x: b.mesh.position.x, y: b.mesh.position.y, z: b.mesh.position.z, s: sp, t: this.time });
+      while (b.hist.length > 2 && (b.hist.length > b.N || this.time - b.hist[b.hist.length - 1].t > 0.1)) b.hist.pop();
+      // a jump (scoop, deck, new ball) must not draw a line across the table
+      if (b.hist.length > 1 && Math.hypot(b.hist[0].x - b.hist[1].x, b.hist[0].z - b.hist[1].z) > 0.12) b.hist.length = 1;
       this._trail(b);
     }
     for (const [id, b] of this.ballMeshes) {
@@ -938,12 +1008,11 @@ export class Renderer {
       const len = Math.hypot(dx, dz) || 1;
       dx /= len; dz /= len;
       const k = 1 - i / (b.N - 1);
-      const wdt = R * 0.85 * k;
-      pos[i * 6] = p.x - dz * wdt; pos[i * 6 + 1] = p.y; pos[i * 6 + 2] = p.z + dx * wdt;
-      pos[i * 6 + 3] = p.x + dz * wdt; pos[i * 6 + 4] = p.y; pos[i * 6 + 5] = p.z - dx * wdt;
-      const a = clamp((p.s - 0.9) / 2.2, 0, 1) * k * k * (hot ? 1.6 : 0.5);
-      const r = hot ? 1.0 : 0.45, g = hot ? 0.4 : 0.7, bl = hot ? 0.08 : 1.0;
-      for (let j = 0; j < 2; j++) { col[i * 6 + j * 3] = r * a; col[i * 6 + j * 3 + 1] = g * a; col[i * 6 + j * 3 + 2] = bl * a; }
+      const wdt = R * 0.55 * k;
+      for (let j = 0; j < 3; j++) { const o = (i * 3 + j) * 3, w = (j - 1) * wdt; pos[o] = p.x + dz * w; pos[o + 1] = p.y; pos[o + 2] = p.z - dx * w; }
+      const a = clamp((p.s - 1.1) / 2.4, 0, 1) * k * k * (hot ? 0.8 : 0.34);
+      const r = hot ? 1.0 : 0.55, g = hot ? 0.5 : 0.75, bl = hot ? 0.18 : 1.0;
+      for (let j = 0; j < 3; j++) { const o = (i * 3 + j) * 3, m = j === 1 ? a : 0; col[o] = r * m; col[o + 1] = g * m; col[o + 2] = bl * m; }
     }
     b.trail.geometry.attributes.position.needsUpdate = true;
     b.trail.geometry.attributes.color.needsUpdate = true;
@@ -1018,22 +1087,25 @@ export class Renderer {
       set('khesanh_glow', Math.sin(t * 5) > 0.3 ? 1.6 : 0.2);
       for (let i = 10; i < 13; i++) set(`standup_${i}_glow`, game.tunnelHits && game.tunnelHits[i - 10] ? 2.2 : 0.6);
     }
+    for (let i = 0; i < 3; i++) set(`standup_${20 + i}_glow`, game.deck ? (game.deck.hits[i] ? 2.2 : game.deck.ballsUp ? 1.1 + 0.5 * Math.sin(t * 7 + i * 2) : 0.5) : 0);
+    if (this.theme.id !== 'alien') set('deckring_glow', this.deckArt ? 0.5 + 1.3 * this.deckArt.glow : 0);
+    if (this.theme.id === 'riff') set('raillamps_glow', 0.8);
     for (let i = 0; i < 2; i++) set(`standup_${i}_glow`, game.eleven && game.eleven[i] ? 2.4 : 0.8 + 0.4 * Math.sin(t * 6 + i * 3));
     for (let i = 0; i < 3; i++) set(`bumper_${i}_cap`, (0.55 + 0.25 * Math.sin(t * 3 + i * 2) + this.beatPulse * 0.5) * (0.25 + 0.75 * gi));
     for (const n in G) {
       const g = G[n];
       g.level += (g.hold - g.level) * Math.min(1, dt * 9);
-      for (let i = 0; i < g.mats.length; i++) g.mats[i].emissiveIntensity = g.base[i] * Math.max(0, g.level);
+      for (let i = 0; i < g.mats.length; i++) g.mats[i].emissiveIntensity = g.base[i] * clamp(g.level, 0, 3); // upper limit: lamps glow, they do not blind
     }
     // flashers decay
     for (const k in this.flashers) {
       const f = this.flashers[k];
       f.v = Math.max(0, f.v - dt * (k === 'storm' ? 30 : 34));
-      f.light.intensity = f.v * 0.06;
+      f.light.intensity = Math.min(f.v, 14) * 0.045;
     }
     // general illumination
     if (this._giDelay > 0) this._giDelay -= dt; else this.gi += (this.giTarget - this.gi) * Math.min(1, dt * 2.5);
-    this.key.intensity = 1.25 * (0.3 + 0.7 * this.gi);
+    this.key.intensity = 1.9 * (0.3 + 0.7 * this.gi);
     // red alert grading
     this.alarmV = (this.alarmV || 0) + ((this.alarmTarget || 0) - (this.alarmV || 0)) * Math.min(1, dt * 3);
     if (this.alarmV > 0.001) {
@@ -1050,7 +1122,7 @@ export class Renderer {
       this.scene.background.copy(this.bg);
       if (this.beacons) this.beacons.forEach((l) => { l.intensity = 0; });
     }
-    this.hemi.intensity = 0.4 * (0.35 + 0.65 * this.gi);
+    this.hemi.intensity = 0.75 * (0.35 + 0.65 * this.gi);
   }
 
   _fxUpdate(dt, game) {
@@ -1107,6 +1179,7 @@ export class Renderer {
       life[i] -= dt;
       const k = Math.max(0, life[i] / this.pMax[i]);
       const kind = this.pKind[i];
+      this.pInfo[i * 3 + 2] = 1 - k;
       const i3 = i * 3, i4 = i * 4;
       if (kind === 1) { vel[i3 + 1] += 0.9 * dt; vel[i3] *= 1 - dt * 1.5; vel[i3 + 2] *= 1 - dt * 1.5; }
       else if (kind === 3) { vel[i3 + 1] *= 1 - dt * 0.6; vel[i3] += 0.05 * dt; vel[i3 + 2] += 0.03 * dt; }
@@ -1119,15 +1192,15 @@ export class Renderer {
       if (kind === 3) {
         // smoke: swells, fades in and out softly
         const f = Math.min(1, (1 - k) * 6) * k;
-        r *= 0.55 * f; g *= 0.55 * f; b *= 0.55 * f;
+        r *= 0.3 * f; g *= 0.3 * f; b *= 0.3 * f;
         s *= 1 + (1 - k) * 3.2;
       } else if (kind === 4) {
         r *= 0.5; g *= 0.55; b *= 0.6;
       } else if (kind === 1) {
         // flame: white-yellow core -> orange -> red, grows then shrinks
         const heat = k;
-        r = 2.4 * heat + 0.4; g = 1.5 * heat * heat; b = 0.5 * heat * heat * heat;
-        s *= 0.5 + Math.sin(k * Math.PI) * 1.2;
+        r = 1.25 * heat + 0.35; g = 0.78 * heat * heat + 0.05; b = 0.2 * heat * heat * heat;
+        s *= 0.8 + Math.sin(k * Math.PI) * 1.3;
         const f = k < 0.2 ? k / 0.2 : 1;
         r *= f; g *= f; b *= f;
       } else {
@@ -1179,7 +1252,7 @@ export class Renderer {
     // stage beams
     this.beamLevel += ((this.storm > 0 || this.multiball ? 0.6 : this.beamTarget) - this.beamLevel) * Math.min(1, dt * 2);
     for (const bm of this.beams) {
-      bm.mat.opacity = this.beamLevel * (0.05 + 0.035 * Math.sin(t * 2.2 + bm.phase)) * (this.reduced ? 0.6 : 1);
+      bm.mat.opacity = this.beamLevel * (0.030 + 0.018 * Math.sin(t * 2.2 + bm.phase)) * (this.reduced ? 0.6 : 1);
       bm.m.visible = bm.mat.opacity > 0.004 && !this.xrActive; // seen from above in a headset the cones turn into a glare
       const sp = this.multiball ? 2.6 : 0.7;
       bm.m.rotation.set(-0.95 + 0.28 * Math.sin(t * sp + bm.phase), 0, 0.4 * Math.sin(t * sp * 0.7 + bm.phase * 2));
@@ -1229,7 +1302,10 @@ export class Renderer {
     if (this._pt < 3 || this.fixedScale) return;
     this._pt = 0;
     const cur = this.dynScale || 1;
-    if (this._pf > 1 / 40 && cur > 0.55) {
+    if (this._pf > 1 / 40 && !this.noMirror && this.quality === 'high') {
+      // too slow: give up the lacquer reflection before the picture gets softer
+      this.noMirror = true; this._goodT = 0;
+    } else if (this._pf > 1 / 40 && cur > 0.55) {
       this.dynScale = Math.max(0.55, cur - 0.15);
       if (this.dynScale <= 0.7) this.bloom.enabled = this.quality === 'high';
       this._goodT = 0;

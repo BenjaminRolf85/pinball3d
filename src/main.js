@@ -19,6 +19,7 @@ import { cssColor } from './playfieldArt.js';
 import { drawUSFlag, drawStar } from './art/rotorArt.js';
 import { alienFx } from './render-alien.js';
 import { createXR } from './xr.js';
+import { FindTracker, findIds } from './finds.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -26,7 +27,7 @@ const app = $('app');
 // ------------------------------------------------------------------ persistence (per device)
 const STORE_KEY = 'riffgewitter.v1';
 const store = {
-  data: { lang: null, music: true, muted: false, quality: null, scores: [], table: null, scoresByTable: {}, view: 'player', credits: 20 },
+  data: { lang: null, music: true, muted: false, quality: null, scores: [], table: null, scoresByTable: {}, view: 'player', credits: 20, finds: {} },
   load() { try { Object.assign(this.data, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch { /* storage unavailable */ } },
   save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(this.data)); } catch { /* storage unavailable */ } },
 };
@@ -99,6 +100,33 @@ function applyLang() {
   seg('seg-music', store.data.music ? '1' : '0');
   if (dmd) setAttractPages();
   renderScores($('scores-list'), -1);
+  renderFinds();
+}
+
+// ------------------------------------------------------------------ hidden discoveries (kept per table on this device)
+const foundList = () => { const f = store.data.finds || (store.data.finds = {}); return Array.isArray(f[TABLE.id]) ? f[TABLE.id] : (f[TABLE.id] = []); };
+const FIND_ICON = {
+  open: '<path d="M12 2.8l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.1l6.1-.7z"/>',
+  sealed: '<path d="M6 11h12v9H6z"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5"/>',
+};
+function renderFinds() {
+  const ids = findIds(TABLE.id), have = foundList();
+  $('btn-finds').textContent = t('findsBtn', { n: ids.filter((i) => have.includes(i)).length, m: ids.length });
+  const ul = $('finds-list'); ul.innerHTML = '';
+  for (const id of ids) {
+    const ok = have.includes(id), [name, hint] = t(`find_${TABLE.id}_${id}`);
+    const li = document.createElement('li'); li.className = 'find'; li.dataset.found = String(ok);
+    li.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ok ? FIND_ICON.open : FIND_ICON.sealed}</svg>`;
+    const b = document.createElement('b'); b.textContent = ok ? name : t('findSealed');
+    const s = document.createElement('span'); s.textContent = hint;
+    li.append(b, s); ul.append(li);
+  }
+}
+function onFind(id) {
+  store.save(); renderFinds();
+  const [name] = t(`find_${TABLE.id}_${id}`);
+  dmd.show(t('d_find', { name }), { dur: 3, pri: 8, anim: 'storm' });
+  audio.sfx('extraBall'); renderer.flashLamps(1.4); vib([20, 40, 20, 40, 60]);
 }
 
 function seg(id, value) {
@@ -175,7 +203,7 @@ function setAttractPages() {
 // ------------------------------------------------------------------ screens
 function show(name) {
   view = name;
-  for (const s of ['start', 'help', 'scores', 'pause', 'over', 'credits', 'imprint']) $(`screen-${s}`).hidden = s !== name;
+  for (const s of ['start', 'help', 'scores', 'pause', 'over', 'credits', 'imprint', 'finds']) $(`screen-${s}`).hidden = s !== name;
   app.dataset.state = name === 'none' ? 'playing' : name;
   if (name !== 'none') {
     const el = $(`screen-${name}`);
@@ -218,7 +246,7 @@ function flash(strength = 0.25, color = '--flash') {
   if (now - lastFlash < 380) return; // never strobe faster than ~2.5 Hz
   lastFlash = now;
   flashEl.style.background = `var(${color})`;
-  flashV = Math.min(reducedMotion ? 0.1 : 0.32, strength);
+  flashV = Math.min(reducedMotion ? 0.05 : 0.12, strength * 0.42); // a tint, never a blinding white-out
 }
 function vib(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch { /* not supported */ } }
 
@@ -456,6 +484,13 @@ function direct(e) {
     case 'disc': audio.sfx(e.scratch ? 'scratch' : 'vinylSpin'); R.sparks(e.ball ? e.ball.x : 0.118, e.ball ? e.ball.y : 0.792, { count: e.scratch ? 14 : 6, color: e.scratch ? R.colors.blue : R.colors.amber, h: 0.02 }); break;
     case 'bash': audio.sfx('micBash'); R.micBash?.(); R.sparks(e.x, e.y, { count: 8, color: R.colors.white, h: 0.03 }); R.shake(0.1); vib(12); break;
     case 'scratch': audio.sfx('feedback'); audio.sfx('scratch'); R.setDiscSpin?.(-17); R.flashLamps(1); R.strike('teslaL', 'teslaR', { dur: 0.25 }); flash(0.16, '--c-volt'); vib([20, 30, 20]); break;
+    // ---- upper playfield
+    case 'deckLift': audio.sfx(TABLE.id === 'alien' ? 'tractor' : 'rampEnter'); if (TABLE.id === 'alien') alienFx.beam(R, 1.4); break;
+    case 'deckEnter': audio.sfx(TABLE.id === 'alien' ? 'teleport' : 'cheer'); R.shake(0.12); vib(18); break;
+    case 'deckTarget': audio.sfx(e.again ? 'target' : TABLE.id === 'alien' ? 'laser' : 'dropTarget'); R.sparks(e.x, e.y, { count: 10, h: layout.deck.z / 1000 + 0.02, color: TABLE.id === 'alien' ? R.colors.green : R.colors.amber }); vib(10); break;
+    case 'deckDone': audio.sfx(TABLE.id === 'alien' ? 'powerUp' : 'powerChord'); audio.sfx('cheer'); R.discoParty(16); R.flashLamps(1.6); R.shake(0.3); vib([30, 40, 60]); break;
+    case 'deckExit': audio.sfx('skullEject'); break;
+    case 'deckDrop': audio.sfx('wallHit', { velocity: 0.6 }); R.sparks(e.x, e.y, { count: 6, color: R.colors.white }); break;
     case 'scratchEnd': R.setDiscSpin?.(7); break;
     case 'songStart': audio.sfx('powerChord'); R.trussShow?.(e.idx, 4); R.flames(1.0, 1.0); sfxT('flame'); R.flashLamps(1.2); R.shake(0.4); flash(0.18, '--c-ember-hot'); vib(30); break;
     case 'songProgress': audio.sfx('target'); break;
@@ -808,7 +843,7 @@ function bindInput() {
   window.addEventListener('keydown', (e) => {
     if (e.repeat) { if (view === 'none') e.preventDefault(); return; }
     if (view !== 'none') {
-      if (e.code === 'Escape' || e.code === 'KeyP') { if (view === 'pause') { setPaused(false); e.preventDefault(); } else if (view === 'help') { show(helpReturn); } else if (view === 'scores') show('start'); else if (view === 'credits') toMenu(); else if (view === 'imprint') show('start'); }
+      if (e.code === 'Escape' || e.code === 'KeyP') { if (view === 'pause') { setPaused(false); e.preventDefault(); } else if (view === 'help') { show(helpReturn); } else if (view === 'scores' || view === 'finds') show('start'); else if (view === 'credits') toMenu(); else if (view === 'imprint') show('start'); }
       return;
     }
     touchSeen = false;
@@ -849,6 +884,8 @@ function bindInput() {
   click('btn-help-back', () => show(helpReturn));
   click('btn-scores', () => { renderScores($('scores-list'), -1); show('scores'); });
   click('btn-scores-back', () => show('start'));
+  click('btn-finds', () => { renderFinds(); show('finds'); });
+  click('btn-finds-back', () => show('start'));
   click('btn-pause', () => setPaused(!paused));
   click('btn-view', () => cycleView());
   click('btn-next', () => { jukebox.next(); $('now-playing').textContent = jukebox.title; });
@@ -991,7 +1028,7 @@ async function boot() {
     const progress = (p) => bar.style.setProperty('--progress', p.toFixed(2));
     const inl = (window.__RG_ASSETS_ALL || {})[TABLE.id] || {};
     try {
-      const artFiles = TABLE.id === 'rotor' ? { scene: 'art_scene.webp', apron: 'art_apron.webp', soldierL: 'art_soldier_left.webp', soldierR: 'art_soldier_right.webp' } : {};
+      const artFiles = { ao: 'playfield_ao.jpg', ...(TABLE.id === 'rotor' ? { scene: 'art_scene.webp', apron: 'art_apron.webp', soldierL: 'art_soldier_left.webp', soldierR: 'art_soldier_right.webp' } : {}) };
       const art = Object.fromEntries(Object.entries(artFiles).map(([k, f]) => [k, (inl.art || {})[k] || `assets/${TABLE.id}/${f}`]));
       await renderer.load({ glb: inl.glb || `assets/${TABLE.id}/table.glb`, base: inl.base || `assets/${TABLE.id}/playfield_base.jpg`, art }, progress);
     } catch (first) {
@@ -1007,6 +1044,7 @@ async function boot() {
     return;
   }
   game.on(direct);
+  new FindTracker(TABLE.id, game, foundList(), onFind);
   bindInput();
   new ResizeObserver(measure).observe(app);
   measure();

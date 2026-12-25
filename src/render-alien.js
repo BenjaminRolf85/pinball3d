@@ -109,6 +109,8 @@ export function frameAlien(R, dt, game) {
   set('robot_gun_glow', 0.3 + Rb.fire * 6);
   set('tank_muzzle_glow', T.recoil * 8);
   set('tankpit_glow', 0.7 + 0.5 * (Math.sin(t * 5) > 0 ? 1 : 0) * (game.lamps && game.lamps.tankArrow === 2 ? 1.6 : 0.6));
+  set('deckring_glow', 0.6 + (R.deckArt ? 1.4 * R.deckArt.glow : 0) + 0.15 * Math.sin(t * 3));
+  set('raillamps_glow', 0.8);
   set('beampad_glow', 0.6 + S.beamV * 2 + 0.3 * Math.sin(t * 4));
   set('skyline_glow', 0.85 + 0.1 * Math.sin(t * 1.3) + (Math.random() > 0.98 ? -0.3 : 0));
   set('skyline_fire_glow', 0.9 + 0.4 * Math.sin(t * 9) * Math.sin(t * 5.3));

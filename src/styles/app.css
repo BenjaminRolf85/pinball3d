@@ -472,6 +472,14 @@ body {
 .stats div { min-width: 0; }
 .stats dt { font-family: var(--font-ui); font-size: var(--fs-xs); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-dim); }
 .stats dd { margin: 0; font-family: var(--font-ui); font-size: var(--fs-lg); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+/* collection of hidden discoveries: sealed medal until found */
+.plate .finds { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--sp-2); }
+.find { display: grid; grid-template-columns: var(--touch) minmax(0, 1fr); gap: 0 var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); border: var(--line) solid var(--border-strong); background: var(--surface); clip-path: var(--plate-sm); color: var(--text-dim); }
+.find svg { grid-row: 1 / span 2; width: var(--touch); height: var(--touch); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.find b { align-self: end; font-family: var(--font-ui); font-size: var(--fs-md); letter-spacing: var(--ls-label); text-transform: uppercase; }
+.find span { align-self: start; font-size: var(--fs-sm); }
+.find[data-found="true"] { border-color: var(--accent); background: var(--surface-raised); color: var(--text); }
+.find[data-found="true"] svg { color: var(--accent-hot); }
 .hiscores { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); counter-reset: rank; }
 .plate .hiscores { padding-left: 0; }
 .hiscores li {

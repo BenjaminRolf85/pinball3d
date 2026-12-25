@@ -3,6 +3,7 @@
 // microphone stand) and the second spinner.
 
 import { Game } from './game.js';
+import { DeckRules } from './deck.js';
 
 export const SONGS = [
   { id: 'donner', need: 10, time: 45, award: 60000 },
@@ -20,6 +21,8 @@ export class GameRiff extends Game {
     this.finale = false;
     this.backstages = 0;
     this.stats.songs = 0;
+    this.deck = this.deck || new DeckRules(this, () => { if (this.song) this.song.until += 12; });
+    this.deck.reset();
   }
 
   _resetBall() {
@@ -99,6 +102,7 @@ export class GameRiff extends Game {
   // ------------------------------------------------------------------ update: song timer, scratch
   update(dt) {
     super.update(dt);
+    this.deck.update();
     if (this.state !== 'playing') return;
     if (this.song && this.time > this.song.until) this._songEnd(false);
     if (this.scratchUntil && this.time > this.scratchUntil) {
@@ -112,6 +116,7 @@ export class GameRiff extends Game {
   // ------------------------------------------------------------------ events
   _handle(e) {
     const playing = this.state === 'playing';
+    if (this.deck.handle(e)) return undefined;
     switch (e.type) {
       case 'scoop': return this._scoop(e);
       case 'disc': return this._disc(e);
@@ -145,9 +150,12 @@ export class GameRiff extends Game {
     if (this.finale) this._finaleShot(ball);
     else if (!this.song && this.songReady && !this.multiball) { this._startSong(); hold = 2.0; }
     else {
+      // the setlist is running: the lift takes the ball up to the rooftop stage
       const pts = this.add(15000, ball);
       this.fx('backstage', { points: pts });
-      this.msg('backstage', { p: pts }, { dur: 1.4, pri: 2 });
+      this.after(0.7, () => { if (this.phys.balls.includes(ball)) this.deck.lift(ball); });
+      this._lamps();
+      return;
     }
     this.after(hold, () => this._eject(ball, e.id));
     this._lamps();
@@ -198,6 +206,7 @@ export class GameRiff extends Game {
     }
     l.backstageArrow = this.finale || (!this.song && this.songReady && !this.multiball) ? 2 : 3;
     l.vinylArrow = this.scratchUntil ? 2 : (this.song && this.song.def.id === 'vinyl') ? 2 : 3;
+    this.deck.lamps(l);
     l.micLamp = this.scratchUntil ? 2 : this.micHits > 0 ? 1 : 3;
   }
 }

@@ -3,6 +3,7 @@
 // a microphone-stand bash target, a second spinner and chase lights up both orbits.
 
 import { buildLayout } from './layout.js';
+import { addDeck } from './deck.js';
 
 const r1 = (v) => +v.toFixed(1);
 const rad = (d) => (d * Math.PI) / 180;
@@ -47,6 +48,9 @@ export function buildRiffLayout() {
   }
   // the original orbit arrows sit inside the new chase rows
   L.lights = L.lights.filter((l) => l.id !== 'orbLArrow' && l.id !== 'orbRArrow');
+
+  // ------------------------------------------------------------ rooftop stage: acrylic deck hung from the light truss above the drums
+  addDeck(L, { x0: 178, y0: 756, w: 152, h: 132, z: 64, cut: 14, drop: [304, 742], letters: 'VIP' });
 
   // decoration anchors for Blender
   L.decor = { ...L.decor, truss: { x: 260, y: 1010, span: 470, height: 150 } };

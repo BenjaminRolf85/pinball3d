@@ -7,7 +7,7 @@ const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2] || 'build/shots';
 const want = (process.argv[3] || 'desk-start,phone-start,phone-play,desk-play').split(',');
 fs.mkdirSync(out, { recursive: true });
-const port = 8123;
+const port = +(process.env.SHOT_PORT || 8123);
 const srv = spawn('node', ['tools/serve.mjs'], { env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 500));
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
@@ -40,6 +40,9 @@ const play = async (page, sec = 3.5, setup = '') => {
   }, setup);
   await page.waitForTimeout(sec * 1000);
 };
+// a second ball on the upper playfield, and a free camera
+const DECK = "const D = rg.game.L.deck; const b = rg.game.phys.addBall(D.entry.x + 30, D.entry.y, 0, 0); b.level = 2; b.show = true; rg.game.flipper('L', true); rg.renderer.discoParty(20); rg.renderer.camMix = 1;";
+const cam = async (p, pos, tgt) => { await p.evaluate(([a, b]) => { const r = window.__rg.renderer; r.camPlay = { pos: r.camPlay.pos.clone().set(...a), tgt: r.camPlay.tgt.clone().set(...b) }; r.camMix = 1; }, [pos, tgt]); await p.waitForTimeout(900); };
 const S = {
   'desk-start': () => run('desk-start', desk, async () => {}),
   'phone-start': () => run('phone-start', phone, async () => {}),
@@ -99,6 +102,10 @@ const S = {
   'phone-credits-low': () => run('phone-credits-low', phone, async (p) => { await p.evaluate(() => { window.__rg.store.data.credits = 3; window.__rg.show('start'); document.getElementById('lang-de').click(); }); await p.waitForTimeout(500); }),
   'phone-imprint': () => run('phone-imprint', phone, async (p) => { await p.evaluate(() => { document.getElementById('lang-de').click(); document.getElementById('btn-imprint').click(); }); await p.waitForTimeout(2500); }),
   'phone-brand': () => run('phone-brand', phone, async (p) => { await p.evaluate(() => { document.getElementById('lang-de').click(); const pl = document.querySelector('#screen-start .plate'); pl.scrollTop = 9999; }); await p.waitForTimeout(1500); }),
+  'riff-deck': () => run('riff-deck', desk, (p) => play(p, 0.5, DECK).then(() => cam(p, [0.0, 0.42, 0.06], [0.0, 0.05, -0.3]))),
+  'alien-deck': () => run('alien-deck', desk, (p) => play(p, 0.5, DECK).then(() => cam(p, [0.05, 0.46, 0.02], [0.0, 0.08, -0.36])), 'alien'),
+  'phone-riff': () => run('phone-riff', phone, (p) => play(p, 2, 'rg.renderer.camMix = 1;')),
+  'phone-finds': () => run('phone-finds', phone, async (p) => { await p.evaluate(() => { const r = window.__rg; r.store.data.finds = { riff: ['roof', 'duet'] }; document.getElementById('lang-de').click(); document.getElementById('btn-finds').click(); }); await p.waitForTimeout(1500); }),
   'desk-back': () => run('desk-back', desk, async (p) => { await p.evaluate(() => { const r = window.__rg.renderer; window.__rg.startGame(); r.camPlay.pos.set(0, 0.5, 0.1); r.camPlay.tgt.set(0, 0.18, -0.56); r.camMix = 1; }); await p.waitForTimeout(2500); }),
 };
 for (const k of want) { if (S[k]) { const t0 = Date.now(); await S[k](); console.log(k, ((Date.now() - t0) / 1000).toFixed(1) + 's'); } }

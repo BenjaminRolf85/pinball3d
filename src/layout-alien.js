@@ -10,12 +10,13 @@
 //   - the tank emplacement in the upper left pocket; the mothership hovers over the back
 
 import { buildLayout } from './layout.js';
+import { addDeck } from './deck.js';
 
 const rad = (d) => (d * Math.PI) / 180;
 const r1 = (v) => +v.toFixed(1);
 
 export const ALIEN = {
-  ship: { x: 260, y: 985, z: 175, r: 105 },
+  ship: { x: 260, y: 1002, z: 212, r: 105 },
   beamPad: { x: 240, y: 752 },
   robot: { x: 240, y: 640, legs: 26 },
   tank: { x: 116, y: 904 },
@@ -113,9 +114,14 @@ export function buildAlienLayout() {
     },
     {
       // right ramp: steeper and higher, crosses over the left ramp, round the top of the arch and down the left
-      id: 'laser', entry: entryR, exit: { x: 60, y: 360, vx: 0 },
+      id: 'laser', hold: true, entry: entryR,
       path: [[340, 588, 0], [344, 612, 6], [350, 660, 30], [358, 720, 56], [374, 790, 82], [396, 850, 98], [414, 912, 102],
-        [398, 968, 102], [340, 1006, 100], [250, 1016, 98], [160, 1000, 94], [96, 960, 88], [54, 890, 78], [36, 800, 66],
+        [398, 968, 102], [340, 1006, 100]],
+    },
+    {
+      // from the junction beside the deck the ball either goes on home or is caught by the command deck
+      id: 'laserHome', exit: { x: 60, y: 360, vx: 0 },
+      path: [[340, 1006, 100], [250, 1016, 98], [160, 1000, 94], [96, 960, 88], [54, 890, 78], [36, 800, 66],
         [30, 700, 52], [32, 600, 38], [40, 500, 22], [54, 420, 8], [60, 362, 0]],
     },
   ];
@@ -128,6 +134,9 @@ export function buildAlienLayout() {
     standup(3, 399, 744, 180),
     standup(4, 399, 784, 180),
   ];
+
+  // ------------------------------------------------------------ command deck: floats in the tractor field between saucers and mothership
+  addDeck(L, { x0: 182, y0: 838, w: 140, h: 120, z: 112, cut: 30, plate: 'disc', drop: [163, 790], letters: 'OOO' });
 
   // ------------------------------------------------------------ second spinner in the right orbit
   L.sensors.push({ id: 'spinnerR', x: 429, y: 600, r: 14 });

@@ -13,7 +13,10 @@ Online spielen: https://riffgewitter.netlify.app
 | Thema | Hard Rock, Blitz und Feuer | Vietnam 1968, Rettungsflieger | Außerirdische greifen die Erde an |
 | Herzstück | Chrom-Schädel mit Kugelsperre, Pin-up Roxy | Versenkter Stahlhelm startet Missionen, Helipad mit Hubschrauber | Mutterschiff mit Traktorstrahl, Kampfroboter mitten auf der Angriffsachse |
 | Besonderheiten | Setlist mit fünf Songs, Backstage-Tourbus, Plattenteller, Mikrofonständer, Lichttraverse | Cu-Chi-Tunnel unter Glas mit Mini-Flipper, M16-Weiche, Alarmstufe Rot | Zwei sich kreuzende Rampen, Panzerstellung, Laserbatterie, Untertassen-Formation |
+| Ebenen | Dachbühne aus Acryl mit zwei Mini-Flippern über den Trommeln | Helipad oben, Tunnel unter Glas | Schwebendes Kommandodeck mit zwei Mini-Flippern |
 | Ziele / Bahnen | R-O-C-K / A-M-P | Sterne / S-O-S | E-R-D-E / U-F-O |
+
+**Entdeckungen:** Jeder Tisch versteckt sechs Geheimnisse. Das Startmenü zeigt nur Hinweise, jeder Fund bringt 25.000 Punkte und bleibt in der Sammlung auf dem Gerät (`localStorage`).
 
 Alle Texte gibt es auf Deutsch und Englisch. Kameraansichten (Spieler, ganzer Tisch, flach, nah, von oben) wechselt der Knopf oben rechts oder die Taste V.
 
@@ -58,6 +61,12 @@ python3 blender/bake_playfield.py --table alien
 python3 blender/build_table.py --table alien
 ```
 
+Kontaktschatten für das Spielfeld backen (nach jedem Neubau des Tisches):
+
+```bash
+python3 blender/bake_ao.py --table alien
+```
+
 Alles bündeln nach `dist/` (Webseite, Einzeldatei `dist/riffgewitter-standalone.html`, Netlify-Konfiguration):
 
 ```bash
@@ -80,6 +89,7 @@ npm run serve
 |---|---|
 | `TABLE=alien node tools/sim.mjs 40` | Bot spielt 40 Partien ohne Grafik (Statistik pro Ereignis) |
 | `TABLE=alien node tools/stuck.mjs` | Stellen, an denen die Kugel liegen bleibt |
+| `TABLE=alien node tools/deck-test.mjs` | Obere Etage: Treffer pro Besuch, Dauer, Hänger |
 | `node tools/e2e.mjs alien` | Browser-Test mit echter Grafik, Eingaben und Bot |
 | `node tools/xr-test.mjs alien` | Mixed Reality mit emulierter Meta Quest 3 (IWER): Sitzung, Controller, Beenden |
 | `node tools/shot.mjs build/shots alien-play` | Screenshot einer Szene |
@@ -93,7 +103,9 @@ npm run serve
 | `src/layout*.js` | Tischgeometrie in Millimetern, gemeinsame Quelle für Physik, Blender und Grafik |
 | `src/physics.js` | Kugelphysik (1200 Hz), Ebenen, Rampen als Schienen, Scoops, Drehteller |
 | `src/game*.js` | Regeln: gemeinsame Basis plus eine Datei pro Tisch |
+| `src/deck.js`, `src/finds.js` | Obere Etage (Geometrie und Regeln), versteckte Entdeckungen |
 | `src/render.js`, `src/render-alien.js` | three.js-Darstellung, Animationen, Funken, Laser, Blitze |
+| `src/render-look.js`, `src/render-extras.js` | Raum, Lackspiegelung, Spiegelkugel, bedruckte Plastiks; Lichtkegel, Publikum, Lagerfeuer, Hologramm |
 | `src/playfieldArt.js`, `src/art/` | Spielfeldgrafik, zur Laufzeit gemalt |
 | `src/audio.js`, `src/jukebox.js` | Effekte und Musik per WebAudio, Jukebox für eigene Songs |
 | `src/dmd.js`, `src/i18n.js` | Punktmatrix-Anzeige, Texte Deutsch und Englisch |
@@ -123,7 +135,10 @@ Play online: https://riffgewitter.netlify.app
 | Theme | hard rock, lightning and fire | Vietnam 1968, rescue pilots | aliens attack Earth |
 | Centrepiece | chrome skull with ball lock, pin-up Roxy | sunken steel helmet starts missions, helipad with helicopter | mothership with tractor beam, war robot astride the attack axis |
 | Highlights | five-song setlist, backstage tour bus, turntable, mic stand, light truss | Cu Chi tunnel under glass with mini flipper, M16 diverter, red alert | two crossing ramps, tank emplacement, laser battery, saucer formation |
+| Levels | acrylic rooftop stage with two mini flippers above the drums | helipad above, tunnel under glass | floating command deck with two mini flippers |
 | Targets / lanes | R-O-C-K / A-M-P | stars / S-O-S | E-R-D-E / U-F-O |
+
+**Discoveries:** every table hides six secrets. The start menu only gives hints; each find scores 25,000 points and stays in the collection on the device (`localStorage`).
 
 All text is available in German and English. Camera views (player, full table, low angle, close up, top down) are switched with the button top right or the V key.
 
@@ -144,7 +159,7 @@ All text is available in German and English. Camera views (player, full table, l
 
 ## Build it yourself
 
-Requirements: Node.js 20+, Python 3.11+ with Blender as a module. Run the commands from the German section in the same order: install, export the layout, bake the playfield texture and build the table in Blender (for each table `riff`, `rotor`, `alien`), then `npm run build` to bundle everything into `dist/`. `npm run serve` serves it locally.
+Requirements: Node.js 20+, Python 3.11+ with Blender as a module. Run the commands from the German section in the same order: install, export the layout, bake the playfield texture, build the table in Blender and bake its contact shadows (for each table `riff`, `rotor`, `alien`), then `npm run build` to bundle everything into `dist/`. `npm run serve` serves it locally.
 
 **Music:** the six background songs (made with AI) are in `assets/music/`; `npm run build` adds them to the jukebox (key T skips to the next song). Further `.mp3` files there are picked up automatically. The single-file version leaves them out and plays the built-in synthesised soundtrack.
 

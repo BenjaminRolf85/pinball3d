@@ -8,6 +8,7 @@
 //   - the war robot: three hits on its feet knock it out, the leg shot is the super jackpot
 
 import { Game, RULES } from './game.js';
+import { DeckRules } from './deck.js';
 
 const MM = 0.001;
 export const WAVES = [
@@ -39,6 +40,9 @@ export class GameAlien extends Game {
     this.stats.waves = 0;
     this.stats.shipHits = 0;
     this.stats.robots = 0;
+    this.deckLit = false;
+    this.deck = this.deck || new DeckRules(this, (e) => this._shipHit(e));
+    this.deck.reset();
   }
 
   _resetBall() {
@@ -239,6 +243,7 @@ export class GameAlien extends Game {
   // ------------------------------------------------------------------ update
   update(dt) {
     super.update(dt);
+    this.deck.update();
     for (let i = this.anims.length - 1; i >= 0; i--) {
       const a = this.anims[i];
       if (!this.phys.balls.includes(a.ball)) { this.anims.splice(i, 1); continue; }
@@ -258,12 +263,18 @@ export class GameAlien extends Game {
   // ------------------------------------------------------------------ events
   _handle(e) {
     const playing = this.state === 'playing';
+    if (this.deck.handle(e)) return undefined;
     switch (e.type) {
       case 'scoop': return this._scoop(e);
       case 'bash': return this._robotHit(e);
       case 'bumper': if (playing) this._progress('saucers'); break;
       case 'dropTarget': if (playing) this._progress('targets'); return this._bankTarget(e);
       case 'rampDone':
+        if (e.id === 'laserHome') { this.fx('wireDone', e); return undefined; }
+        if (e.id === 'laser') {
+          if (playing && this.deckLit && !this.tilted) { this.deckLit = false; this.after(0.15, () => { if (this.phys.balls.includes(e.ball)) this.deck.lift(e.ball); }); }
+          else this.phys.sendToRail(e.ball, 'laserHome', 1.2);
+        }
         if (playing) { this._progress('ramp'); if (this._counterShot(e.ball)) { this._switchHit(); this.b.ramps++; this.stats.ramps++; this.rampsTotal++; this._lamps(); return; } }
         break;
       case 'standup':
@@ -349,6 +360,7 @@ export class GameAlien extends Game {
       this.robotOut = true;
       const pts = this.add(40000 * Math.min(this.robotsDown, 4), e);
       this.kick.L = true; this.kick.R = true;
+      this.deckLit = true; // without its guard the command deck is open: next laser ramp goes up
       this.fx('robotDown', { points: pts, n: this.robotsDown });
       this.msg('robotDown', { p: pts }, { dur: 2.4, pri: 5, anim: 'flash' });
       this.after(8, () => { this.robotOut = false; this.robotArmor = ROBOT_ARMOR; this.fx('robotUp'); this._lamps(); });
@@ -447,6 +459,8 @@ export class GameAlien extends Game {
     l.extraBall = this.extraBallLit ? 2 : this.extraBalls > 0 ? 1 : 0;
     l.laserArrow = this.multiball || (this.wave && this.wave.def.id === 'ramp') ? 2 : 3;
     l.crossArrow = l.laserArrow;
+    if (this.deckLit) l.laserArrow = 2;
+    this.deck.lamps(l);
     l.jackpot = this.multiball ? 2 : 0;
     l.crossJackpot = l.jackpot;
     l.robotArrow = (this.multiball && this.superLit) || (this.wave && this.wave.def.id === 'robot') ? 2 : 3;

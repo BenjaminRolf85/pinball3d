@@ -3,7 +3,8 @@
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const port = 8124;
+const port = +(process.env.E2E_PORT || 8124);
+const BUDGET = +(process.env.E2E_SECONDS || 200) * 1000; // wall clock for the bot
 const srv = spawn('node', ['tools/serve.mjs'], { env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 500));
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
@@ -25,6 +26,7 @@ check('table loaded: ' + TABLE, await page.evaluate((tb) => window.__rg.table ==
 await page.tap('#btn-help'); check('help opens', await page.isVisible('#screen-help'));
 check('help has rules', (await page.locator('#help-rules li').count()) === ({ rotor: 9, alien: 8 }[TABLE] || 10));
 await page.tap('#btn-help-back');
+await page.tap('#btn-finds'); check('discoveries screen lists six', (await page.locator('#finds-list li').count()) === 6); await page.tap('#btn-finds-back');
 await page.tap('#btn-play');
 await page.waitForTimeout(600);
 check('game started', await page.evaluate(() => window.__rg.game.state === 'playing'));
@@ -50,7 +52,7 @@ await page.tap('#btn-pause'); check('pause screen', await page.isVisible('#scree
 await page.tap('#btn-resume'); check('resumed', await page.isHidden('#screen-pause'));
 
 // bot: play several accelerated games through the real director (audio + renderer hooks)
-const res = await page.evaluate(async () => {
+const res = await page.evaluate(async (BUDGET) => {
   const { game, renderer, startGame } = window.__rg;
   window.__rgFreeze = true;
   const seen = {};
@@ -64,11 +66,15 @@ const res = await page.evaluate(async () => {
   if (window.__rg.table !== 'rotor') game.locks = 2;
   game.tunnels = 2; game.ballSaveArmed = false; game.ballSaveUntil = 0;
   if (window.__rg.table === 'alien') game._startWave();
-  while (games < 2 && performance.now() - t0 < 200000) {
+  // one ball over the wire ramp, so the short run does not depend on a lucky shot
+  if (window.__rg.table === 'riff') { const r = game.phys.addBall(350, 560); game.phys.sendToRail(r, 'ramp', 1.2); }
+  // one visit to the upper playfield
+  if (game.deck) { const b = game.phys.addBall(377, 896); b.mode = 'held'; game.deck.lift(b); }
+  while (games < 2 && performance.now() - t0 < BUDGET) {
     for (let k = 0; k < 2400; k++) {
       if (game.state === 'gameover') { games++; startGame(); }
       // slow software rendering: make sure the end of a game is reached within the time budget
-      if (!games && !forced && (frames >= 120 * 150 || performance.now() - t0 > 90000) && game.state === 'playing') { forced = true; game.ball = 3; game.extraBalls = 0; game.extraBallLit = false; }
+      if (!games && !forced && (frames >= 120 * 150 || performance.now() - t0 > BUDGET * 0.45) && game.state === 'playing') { forced = true; game.ball = 3; game.extraBalls = 0; game.extraBallLit = false; }
       for (const f of game.phys.flippers) {
         let want = false;
         for (const b of game.phys.balls) {
@@ -94,10 +100,11 @@ const res = await page.evaluate(async () => {
     await new Promise((r) => setTimeout(r, 0));
   }
   return { games, simSeconds: Math.round(frames * dt), seen, score: game.score };
-});
+}, BUDGET);
 console.log(`bot: ${res.games} games, ${res.simSeconds}s simulated`);
 console.log(Object.entries(res.seen).filter(([k]) => !['score', 'lamps', 'wall', 'post', 'flipperUp', 'flipperDown', 'flipperHit', 'spinTick', 'msg'].includes(k)).map(([k, v]) => `${k}:${v}`).join(' '));
 const must = TABLE === 'alien' ? ['bumper', 'sling', 'dropTarget', 'scoopEnter', 'robotBash', 'waveStart', 'drain', 'bonus', 'gameOver', 'standup'] : TABLE === 'rotor' ? ['bumper', 'sling', 'dropTarget', 'scoopEnter', 'rampDone', 'missionStart', 'lock', 'drain', 'bonus', 'gameOver'] : ['bumper', 'sling', 'dropTarget', 'skullEat', 'multiballStart', 'rampDone', 'drain', 'bonus', 'gameOver', 'extraBall', 'ballSaved', 'tunnel', 'kickback', 'standup'];
+if (TABLE !== 'rotor') must.push('deckEnter', 'deckExit');
 for (const k of must) check('event ' + k, !!res.seen[k]);
 await page.waitForTimeout(500);
 await browser.close();

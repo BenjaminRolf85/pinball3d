@@ -628,7 +628,7 @@ export function paintAlien(hp, layout) {
   for (let y = 120; y < 760; y += 30) { c.save(); c.fillStyle = rgba(cyan, 0.3); c.fillRect(X(498.5), Y(y + 14), 3 * S, 14 * S); c.restore(); }
   chevrons(500, 790, 3, 18, 90, acid, 9, 0.5);
   // ramp mouths: chevrons inside the open U, pointing up the ramp
-  for (const r of layout.rails || []) {
+  for (const r of (layout.rails || []).filter((q) => q.entry)) {
     const d = Math.atan2(r.entry.dir[1], r.entry.dir[0]) / DEG;
     const col = r.id === 'cross' ? acid : cyan;
     chevrons(r.path[0][0] + r.entry.dir[0] * 8, r.path[0][1] + r.entry.dir[1] * 8, 3, 13, d, col, 10, 0.85);
@@ -726,7 +726,7 @@ export function paintAlien(hp, layout) {
   // tank
   txt(T.tank, 96, 806, 8, amber, { font: 'display', plate: true, maxW: 32 });
   // ramps: vertical along the outside of each mouth
-  for (const r of layout.rails || []) {
+  for (const r of (layout.rails || []).filter((q) => q.entry)) {
     const d = Math.atan2(r.entry.dir[1], r.entry.dir[0]) / DEG;
     const m = r.path[0];
     const side = m[0] < 240 ? -1 : 1;

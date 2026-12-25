@@ -317,7 +317,7 @@ def build_mechs():
         place(A.make_bumper(name="bumper_%d" % b["id"]), b["x"], b["y"])
     for t in L["dropTargets"]:
         place(A.make_drop_target(name="droptarget_%d" % t["id"], letter=t["letter"]), t["x"], t["y"], rot=math.degrees(t["angle"]))
-    for t in L["standups"]:
+    for t in (q for q in L["standups"] if q.get("level", 1) == 1):
         place(A.make_drop_target(name="standup_%d_glow" % t["id"], letter="1"), t["x"], t["y"], rot=math.degrees(t["angle"]))
     rx = L["roxy"]
     place(A.make_pinup(name="roxy"), rx["x"], rx["y"])
@@ -573,6 +573,10 @@ def build_mechs_rotor():
     place(AR.make_crate_stack(name="crates_0"), 470, 1058, 40, rot=-12)
     for i, x in enumerate((110, 150, 370, 410)):
         place(AR.make_bush(name="backbush_%d" % i, size=50, seed=i % 3), x, 1075, 40)
+    # palms behind the arch and the field radio beside the nest
+    for i, (x, y, r, hgt) in enumerate(((-4, 1066, 30, 230), (524, 1068, -60, 200), (150, 1082, 120, 170))):
+        place(AR.make_palm(name="palm_%d" % i, height=hgt, seed=3 + i), x, y, 40, rot=r)
+    place(AR.make_radio_station(name="radio"), 398, 1066, 40, rot=-8, scale=(0.62, 0.62, 0.62))
     # warm bulbs along both side rails
     Bl = Builder()
     for side in (-11, W + 11):
@@ -630,7 +634,7 @@ def build_mechs_alien():
         place(AA.make_saucer_bumper(name="bumper_%d" % b["id"]), b["x"], b["y"])
     for t in L["dropTargets"]:
         place(AA.make_alien_drop_target(name="droptarget_%d" % t["id"]), t["x"], t["y"], rot=math.degrees(t["angle"]))
-    for t in L["standups"]:
+    for t in (q for q in L["standups"] if q.get("level", 1) == 1):
         place(A.make_drop_target(name="standup_%d_glow" % t["id"], letter="S" if t["id"] < 2 else "L"), t["x"], t["y"], rot=math.degrees(t["angle"]))
     for sp in L.get("spinners", [])[1:]:
         place(A.make_spinner(name="spinner_R"), sp["x"], sp["y"])
@@ -680,11 +684,64 @@ def build_mechs_alien():
             Bl.sphere(3.2, (side, y, 43.5), "glow_ea_cyan", u=8, v=6)
     Bl.finish("raillamps_glow")
 
+
+# ----------------------------------------------------------------------------- upper playfield (acrylic deck)
+def build_deck():
+    """Frame, rails, mini flippers and targets of the raised deck. The printed acrylic plate itself is
+    made by the renderer from the same outline, so it can be transparent and carry artwork."""
+    D = L["deck"]
+    z = D["z"]
+    cx = (D["x0"] + D["x1"]) / 2
+    B = Builder()
+    if ALIEN:
+        # a hovering disc: hull ring, light ring, three field emitters underneath
+        cy = (D["y0"] + D["y1"]) / 2 - 6
+        r = 92
+        B.torus(r, 3.4, "alien_hull_light", segs=56, sides=8, M=T(cx, cy, z - 3))
+        B.torus(r - 6, 1.6, "alien_violet", segs=48, sides=6, M=T(cx, cy, z - 5))
+        G = Builder()
+        G.torus(r + 1.5, 1.3, "glow_ea_acid", segs=56, sides=6, M=T(cx, cy, z - 0.2))
+        for k in range(3):
+            a = math.radians(90 + k * 120)
+            px, py = cx + math.cos(a) * (r - 14), cy + math.sin(a) * (r - 14)
+            B.cyl(8, z - 13, z - 4, "alien_hull", segs=14, r2=11, M=T(px, py, 0))
+            G.cyl(5.5, z - 14.2, z - 13, "glow_ea_acid", segs=14, M=T(px, py, 0))
+        G.finish("deckring_glow")
+        rail, post = "alien_hull_light", "alien_violet"
+    else:
+        # rooftop stage: aluminium edge, hung from the light truss on four steel cables
+        ring = [(x, y, z - 1.5) for x, y in D["outline"]]
+        B.tube(ring + ring[:1], 2.2, "aluminium", sides=6)
+        tr = L["decor"]["truss"]
+        for x, y in ((D["x0"] + 4, D["y1"] - 12), (D["x1"] - 4, D["y1"] - 12), (D["x0"] + 4, D["y0"] + 52), (D["x1"] - 4, D["y0"] + 52)):
+            B.tube([(x, y, z), (x, tr["y"] - 8, tr["height"] - 8)], 0.8, "chrome", sides=5)
+            B.cyl(3, z - 3, z + 5, "chrome", segs=10, M=T(x, y, 0))
+        G = Builder()
+        G.tube([(x, y, z - 5) for x, y in D["outline"]] + [(D["outline"][0][0], D["outline"][0][1], z - 5)], 1.1, "glow_orange", sides=5)
+        G.finish("deckring_glow")
+        rail, post = "chrome", "chrome"
+    for w in L["walls"]:
+        if w.get("level") != 2:
+            continue
+        for h in (6, 14):
+            B.tube([(x, y, z + h) for x, y in w["pts"]], 1.3, rail, sides=6)
+        for x, y in w["pts"]:
+            B.cyl(1.8, z, z + 15.5, post, segs=8, M=T(x, y, 0))
+    B.finish("deck_frame")
+    for f in L["flippers"]:
+        if f.get("level") == 2:
+            place(A.make_flipper(name="flipper_%s" % f["id"]), f["x"], f["y"], z, rot=math.degrees(f["rest"]), scale=(f["len"] / 78.0, f["rBase"] / 11.5, 0.75))
+    for i, t in enumerate(q for q in L["standups"] if q.get("level") == 2):
+        name = "standup_%d_glow" % t["id"]
+        ob = AA.make_alien_drop_target(name=name) if ALIEN else A.make_drop_target(name=name, letter=D["letters"][i])
+        place(ob, t["x"], t["y"], z, rot=math.degrees(t["angle"]), scale=(1.0, 0.9, 0.78))
+
+
 # ----------------------------------------------------------------------------- merge + export
 DYNAMIC = re.compile(
     r"^(playfield|flipper_[LR]|bumper_\d_(ring|cap)|droptarget_\d|spinner_plate|spinner_R_plate|vinyl_disc|mic_stand|truss_head_\d|truss_banner|gate_(shooter|top)_flap|plunger|"
     r"skull|skull_eye_[LR]|roxy|roxy_torso|roxy_head|roxy_arm_R|roxy_skirt|amp_\d_cone_\d|heli|heli_rotor|heli_tail_rotor|heli_beacon|"
-    r"flipper_[UT]|m16_gun|cuchi_door|glass|apron_art|backpanel_art|sign_\w+_face|flag_\w+_cloth|"
+    r"flipper_[UTDE]|m16_gun|cuchi_door|glass|apron_art|backpanel_art|sign_\w+_face|flag_\w+_cloth|"
     r"mothership|mothership_ring|mothership_beam|robot_torso|robot_head|robot_arm_R|tank_turret|tank_barrel|"
     r"laser_\d_head|radar_dish|saucer_\d|alien_\d|"
     r".*_glow|.*_plastic)$")
@@ -779,6 +836,7 @@ elif ALIEN:
     build_apron_art()
     build_backpanel_art()
     build_mechs_alien()
+    build_deck()
     # gunmetal flippers and dark rubbers on the shared mechanics
     swap = {"red_paint": "space_flipper", "rubber_red": "rubber_black"}
     for o in bpy.context.scene.objects:
@@ -789,4 +847,7 @@ elif ALIEN:
 else:
     build_ramp()
     build_mechs()
+    build_deck()
+    for i, x in enumerate((181, 369)):
+        place(A2.make_speaker_wedge(name="wedge%d" % i), x, 1060, 40, scale=(0.6, 0.6, 0.6))
 finalize()
