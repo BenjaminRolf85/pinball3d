@@ -20,7 +20,7 @@ async function run(name, ctxOpts, fn, table = 'riff') {
   page.on('pageerror', (e) => logs.push(`[${name}] pageerror: ${e.message}`));
   await page.goto(`http://localhost:${port}/index.html`);
   await page.waitForFunction(() => window.__rg, null, { timeout: 90000 });
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(700);
   await fn(page);
   const pf = await page.evaluate(() => { window.__rgFreeze = true; return window.__rg.renderer._pf; });
   await page.waitForTimeout(400);
@@ -30,21 +30,26 @@ async function run(name, ctxOpts, fn, table = 'riff') {
 }
 const desk = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+// starts a game, optionally sets something up, and fast-forwards exactly `sec` seconds of play
 const play = async (page, sec = 3.5, setup = '') => {
-  await page.evaluate((setup) => {
-    const { game, startGame } = window.__rg;
+  await page.evaluate(([setup, sec]) => {
+    window.__rgFreeze = true;
+    const { game, startGame, advance, renderer } = window.__rg;
+    renderer.fixedScale = true;
     startGame();
     for (let i = 0; i < 60; i++) game.update(1 / 60);
     game.plungerDown(); for (let i = 0; i < 50; i++) game.update(1 / 60); game.plungerUp();
     if (setup) new Function('rg', setup)(window.__rg);
-  }, setup);
-  await page.waitForTimeout(sec * 1000);
+    advance(sec);
+  }, [setup, sec]);
 };
+const more = (page, sec, code = '') => page.evaluate(([code, sec]) => { if (code) new Function('rg', code)(window.__rg); window.__rg.advance(sec); }, [code, sec]);
 // a free camera
-const cam = async (p, pos, tgt) => { await p.evaluate(([a, b]) => { const r = window.__rg.renderer; r.camPlay = { pos: r.camPlay.pos.clone().set(...a), tgt: r.camPlay.tgt.clone().set(...b) }; r.camMix = 1; }, [pos, tgt]); await p.waitForTimeout(900); };
+const cam = (p, pos, tgt) => p.evaluate(([a, b]) => { const r = window.__rg.renderer; r.camPlay = { pos: r.camPlay.pos.clone().set(...a), tgt: r.camPlay.tgt.clone().set(...b) }; r.camMix = 1; r.camFree = true; window.__rg.advance(0.05); }, [pos, tgt]);
 const SOLO = "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;const q=g.L.backstage;g.phys.placeBall(b,q.x,q.y,{mode:'held'});b.show=false;b.inShooter=false;g._startSolo(b,'backstage');";
 const FLIGHT = "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;b.inShooter=false;g.phys.placeBall(b,150,872,{mode:'held',z:60});g._startFlight(b);";
 const WAVE = (n) => `const g=rg.game;rg.renderer.camMix=1;g.waveIdx=${n};g.wave=null;g._startWave();`;
+const BALL = (p) => play(p, 0.02, "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;g.phys.placeBall(b,240,330);b.inShooter=false;").then(() => cam(p, [-0.01, 0.10, 0.31], [-0.02, 0.012, 0.21]));
 const S = {
   'desk-start': () => run('desk-start', desk, async () => {}),
   'phone-start': () => run('phone-start', phone, async () => {}),
@@ -107,7 +112,11 @@ const S = {
   // ---- the signature mechanic of every table
   'riff-solo': () => run('riff-solo', desk, (p) => play(p, 4.2, SOLO)),
   'phone-riff-solo': () => run('phone-riff-solo', phone, (p) => play(p, 4.2, SOLO)),
-  'riff-surf': () => run('riff-surf', desk, (p) => play(p, 1.5, "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;g.phys.placeBall(b,19,292);b.inShooter=false;g._dive(b,'L');g.surf.s=0.24;").then(() => cam(p, [-0.16, 0.34, 0.36], [-0.2, 0.06, 0.0]))),
+  'riff-surf': () => run('riff-surf', desk, (p) => play(p, 1.6, "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;g.phys.placeBall(b,19,292);b.inShooter=false;g._dive(b,'L');g.surf.s=0.14;")),
+  'phone-riff-surf': () => run('phone-riff-surf', phone, (p) => play(p, 1.6, "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;g.phys.placeBall(b,461,292);b.inShooter=false;g._dive(b,'R');g.surf.s=0.14;")),
+  'ball-riff': () => run('ball-riff', desk, BALL), 'ball-rotor': () => run('ball-rotor', desk, BALL, 'rotor'), 'ball-alien': () => run('ball-alien', desk, BALL, 'alien'),
+  'riff-roxy': () => run('riff-roxy', { ...desk, deviceScaleFactor: 2 }, (p) => play(p, 1).then(() => cam(p, [-0.1, 0.31, 0.12], [-0.105, 0.115, -0.1]))),
+'riff-gust': () => run('riff-gust', { ...desk, deviceScaleFactor: 2 }, (p) => play(p, 1).then(() => more(p, 0.42, 'rg.renderer.roxyShriek(true);')).then(() => cam(p, [-0.1, 0.31, 0.12], [-0.105, 0.115, -0.1]))),
   'rotor-flight': () => run('rotor-flight', desk, (p) => play(p, 3.4, FLIGHT), 'rotor'),
   'phone-rotor-flight': () => run('phone-rotor-flight', phone, (p) => play(p, 3.4, FLIGHT), 'rotor'),
   'rotor-river': () => run('rotor-river', desk, (p) => play(p, 2, '').then(() => cam(p, [0.04, 0.42, 0.02], [0.0, 0.0, -0.33])), 'rotor'),

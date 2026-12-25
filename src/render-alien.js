@@ -35,7 +35,7 @@ function buildBattle(R, find) {
       fragmentShader: `uniform float uT,uHit; uniform vec3 uCol; varying vec2 vU; void main(){ vec2 p=vU*2.0-1.0; float r=length(p), a=atan(p.y,p.x);
         float sp=0.5+0.5*sin(a*3.0+log(r+0.05)*7.0+uT*4.0); float rim=smoothstep(0.55,1.0,r); vec3 c=uCol*(sp*0.55*r+rim*0.5+uHit*0.8)+vec3(0.004,0.002,0.012); gl_FragColor=vec4(c,0.94); }` }));
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0255, 0.0028, 10, 44), new THREE.MeshStandardMaterial({ color: 0x3a3f4c, metalness: 0.9, roughness: 0.3, emissive: col, emissiveIntensity: 0.35 }));
-    G.add(disc, ring); G.position.copy(R.wmm(q.x - q.nx * 6, q.y, 25));
+    G.add(disc, ring); G.position.copy(R.wmm(q.x + q.nx * 11, q.y, 25));
     G.lookAt(B.v.copy(G.position).add(B.up.set(q.nx * 0.72, 0.5, 0.5)));
     R.scene.add(G); B.portals[q.id] = { u };
   }
@@ -146,7 +146,7 @@ export function frameAlien(R, dt, game) {
     Rb.root.visible = Rb.in > 0.03; Rb.root.scale.setScalar(Math.max(0.01, Rb.in));
     if (r) { Rb.x = r.x; Rb.y = r.y; } else if (idle) { Rb.x = 240; Rb.y = 800; }
     const ph = r ? (r.phase || 0) * 1.4 * Math.PI : 0;
-    R.wmm(Rb.x || 240, Rb.y || 800, r ? Math.abs(Math.sin(ph)) * 3 : 0, Rb.root.position); Rb.root.rotation.z = r ? Math.sin(ph) * 0.05 : 0;
+    R.lmm(Rb.x || 240, Rb.y || 800, r ? Math.abs(Math.sin(ph)) * 3 : 0, Rb.root.position); Rb.root.rotation.z = r ? Math.sin(ph) * 0.05 : 0;
   }
   if (Rb.torso) {
     const r0 = Rb.torso.userData.r0;

@@ -37,6 +37,8 @@ export function installRotor(R, find) {
         gl_FragColor=vec4(c*(0.35+0.65*uGi),0.9*ends*smoothstep(1.0,0.93,abs(x)+0.1*(a-0.5))); }` })));
   river.renderOrder = 1;
   X.river = river;
+  // warm light in the tunnel, brighter while somebody is down there
+  X.lamp = add(new THREE.PointLight(tok('--lantern', '#ffb45a'), 0.02, 0.2, 1.6)); const T = R.L.rotor.tunnel; R.wmm((T.x0 + T.x1) / 2, T.y0 + 78, -8, X.lamp.position);
   X.boats = [0, 1].map((i) => find(`boat_${i}`)); X.sink = [0, 0]; X.rock = [0, 0];
   // ---- flight gear
   const rope = new THREE.CylinderGeometry(0.0006, 0.0006, 1, 5); rope.translate(0, 0.5, 0);
@@ -64,16 +66,20 @@ export function frameRotor(R, X, dt, game) {
   (game.boats || []).forEach((b, i) => {
     const o = X.boats[i]; if (!o) return;
     X.sink[i] += ((b.out > 0 ? 1 : 0) - X.sink[i]) * Math.min(1, dt * 2.5); X.rock[i] = Math.max(0, X.rock[i] - dt * 1.6);
-    R.wmm(b.m.x * 1000, b.m.y * 1000, 1 - 32 * X.sink[i], o.position); o.visible = X.sink[i] < 0.97;
+    R.lmm(b.m.x * 1000, b.m.y * 1000, 1 - 32 * X.sink[i], o.position); o.visible = X.sink[i] < 0.97;
     o.rotation.set(Math.sin(t * 2 + i) * 0.05 + Math.sin(t * 22) * 0.25 * X.rock[i], b.a + (b.dir < 0 ? Math.PI : 0), Math.sin(t * 1.6 + i * 2) * 0.04 + X.sink[i] * 0.6, 'YXZ');
   });
+  const down = game.phys.balls.some((q) => q.level === 0);
+  X.lampK = (X.lampK || 0) + ((down ? 1 : 0) - (X.lampK || 0)) * Math.min(1, dt * 3);
+  X.lamp.intensity = (0.013 + 0.012 * X.lampK) * (1 + 0.06 * Math.sin(t * 11) + 0.05 * Math.sin(t * 7.3));
+  R.glow('tunnel_lamp_glow', 0.8 + 0.7 * X.lampK + 0.1 * Math.sin(t * 11));
   // helicopter: flown, on the winch, or left to the renderer's idle animation
   const act = f || w;
   X.k += ((act ? 1 : 0) - X.k) * Math.min(1, dt * (act ? 6 : 2.2));
   if (H.o && X.k > 0.004) {
     if (f) { X.x = f.x; X.y = f.y; X.z = f.z; X.vx = f.vx; } else if (w && w.hx !== undefined) { X.x = w.hx; X.y = w.hy; X.z = 135; X.vx = (X.vx || 0) * 0.95; }
     if (X.x !== undefined) {
-      R.wmm(X.x, X.y, X.z + 6 + Math.sin(t * 2.3) * 2, X.v);
+      R.lmm(X.x, X.y, X.z + 6 + Math.sin(t * 2.3) * 2, X.v);
       H.o.position.lerp(X.v, X.k);
       const hurt = f && f.hurt > 0 ? Math.sin(t * 38) * 0.22 * f.hurt : 0;
       H.o.rotation.z += (-(X.vx || 0) * 0.0016 + hurt - H.o.rotation.z) * X.k; H.o.rotation.x += (0.1 - H.o.rotation.x) * X.k * 0.6; H.o.rotation.y += (-(X.vx || 0) * 0.0012 - H.o.rotation.y) * X.k;
@@ -82,7 +88,7 @@ export function frameRotor(R, X, dt, game) {
   }
   const b = (f && f.ball) || (w && w.t > 0.5 && w.ball);
   X.rope.visible = !!b && !!H.o;
-  if (X.rope.visible) { R.w(b.x, b.y, (b.z || 0) + 0.026, X.v); X.rope.position.copy(X.v); X.up.copy(H.o.position).sub(X.v); const l = X.up.length(); X.rope.scale.set(1, l, 1); X.rope.quaternion.setFromUnitVectors(X.fwd || (X.fwd = new THREE.Vector3(0, 1, 0)), X.up.divideScalar(l || 1)); }
+  if (X.rope.visible) { R.w(b.x, b.y, (b.z || 0) + 0.026, X.v); X.rope.position.copy(X.v); H.o.getWorldPosition(X.up).sub(X.v); const l = X.up.length(); X.rope.scale.set(1, l, 1); X.rope.quaternion.setFromUnitVectors(X.fwd || (X.fwd = new THREE.Vector3(0, 1, 0)), X.up.divideScalar(l || 1)); }
   X.fuel.visible = !!f && f.phase === 'fly';
   if (X.fuel.visible) { const k = f.fuel / f.max; R.wmm(f.x, f.y, 3, X.fuel.position); X.fuel.material.uniforms.uK.value = k; X.fuel.material.uniforms.uA.value = k < 0.3 ? 0.55 + 0.45 * Math.sin(t * 12) : 0.9; }
   X.zones.forEach((Z, i) => {

@@ -9,13 +9,16 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { paintPlayfield, shapeSprite, cssColor, LAMP_COLORS } from './playfieldArt.js';
 import { buildEnvironment, buildRoom, Lacquer, mirrorBall, buildPlastics, buildMarquee, buildGrade } from './render-look.js';
 import { buildExtras, frameExtras } from './render-extras.js';
-import { installRiff, frameRiff } from './render-riff.js';
+import { installRiff, frameRiff, frameRoxy } from './render-riff.js';
+import { paintBall } from './art/ballArt.js';
 import { installRotor, frameRotor } from './render-rotor.js';
 import { installAlien, frameAlien, alienAnchor } from './render-alien.js';
 import { rampPointAt } from './physics.js';
 
 const MM = 0.001;
 const TW = 0.52, TL = 1.08;
+// velvety edge light for the singer: colour, strength, roughness
+const SHEEN = { singer_dress: ['#ffffff', 0.7, 0.45], singer_skin: ['#ff9f86', 0.35, 0.5], singer_face: ['#ff9f86', 0.3, 0.5], singer_hair: ['#ffe6ae', 0.55, 0.35] };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -78,6 +81,8 @@ export class Renderer {
   // table mm/m helpers -> world
   w(x, y, h = 0, out = new THREE.Vector3()) { return out.set(x - TW / 2, h, TL / 2 - y); }
   wmm(x, y, h = 0, out) { return this.w(x * MM, y * MM, h * MM, out); }
+  /** Position for objects that live inside the table model (its origin is the lower left corner). */
+  lmm(x, y, h = 0, out = new THREE.Vector3()) { return out.set(x * MM, h * MM, -y * MM); }
 
   // ------------------------------------------------------------------ setup
   _env() {
@@ -107,18 +112,19 @@ export class Renderer {
       this.scene.add(l);
       return { light: l, v: 0 };
     };
+    const id = this.theme.id, alien = id === 'alien';
     this.flashers = {
-      bumpers: pl(0xff7a22, 260, 830, 150),
-      slingL: pl(0xfff0d0, 110, 280, 110),
-      slingR: pl(0xfff0d0, 370, 280, 110),
-      skull: pl(0xff1520, 240, 600, 120),
+      bumpers: alien ? pl(0x7dff3a, 240, 640, 240) : pl(0xff7a22, 260, 830, 230),
+      slingL: pl(alien ? 0x38c8ff : 0xfff0d0, 110, 280, 190),
+      slingR: pl(alien ? 0x38c8ff : 0xfff0d0, 370, 280, 190),
+      skull: pl(alien ? 0x58ff3a : 0xff1520, 240, alien ? 700 : 600, 200),
       storm: pl(0x9fd8ff, 260, 560, 420),
     };
     this.flashers.storm.light.distance = 2.2;
   }
 
   _floor() {
-    this.room = buildRoom();
+    this.room = buildRoom(this.theme.id);
     this.scene.add(this.room.group);
     this.floorMesh = this.room.group;
   }
@@ -192,6 +198,14 @@ export class Renderer {
       o.castShadow = true; o.receiveShadow = true;
       const m = o.material;
       if (m && m.name && m.name.startsWith('glow')) { o.castShadow = false; }
+      const soft = m && SHEEN[m.name];
+      if (soft) {
+        const q = new THREE.MeshPhysicalMaterial();
+        THREE.MeshStandardMaterial.prototype.copy.call(q, m);
+        q.defines = { STANDARD: '', PHYSICAL: '' };
+        q.sheen = soft[1]; q.sheenRoughness = soft[2]; q.sheenColor.set(soft[0]); q.envMapIntensity = 0.7;
+        o.material = q;
+      }
       // brushed rather than mirror-flat chrome: long edges read as metal, not as light bars
       if (m && m.metalness > 0.7 && m.name === 'chrome') m.roughness = Math.max(m.roughness, o.name === 'skull' ? 0.12 : 0.26);
     });
@@ -366,7 +380,7 @@ export class Renderer {
       const im = new THREE.InstancedMesh(geo, mat, list.length);
       im.renderOrder = 2; im.frustumCulled = false;
       list.forEach((l, i) => {
-        this.wmm(l.x, l.y, 0.7, dummy.position);
+        this.wmm(l.x, l.y, l.id.startsWith('tunnel') && this.L.rotor ? this.L.rotor.tunnel.z + 1.2 : 0.7, dummy.position);
         dummy.rotation.set(0, ((l.rot || 0) * Math.PI) / 180, 0);
         const s = (l.r * MM) / 0.27; // sprite radius is 27 % of the quad
         dummy.scale.set(s, 1, s);
@@ -384,8 +398,7 @@ export class Renderer {
   // ------------------------------------------------------------------ balls + trails
   _balls() {
     this.ballGeo = new THREE.SphereGeometry(this.L.ballR * MM, 48, 32);
-    this.ballMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, metalness: 1, roughness: 0.05, envMapIntensity: 1.7 });
-    mirrorBall(this.ballMat, this.ballField);
+    this.ballTex = new THREE.CanvasTexture(paintBall(this.theme.id)); this.ballTex.colorSpace = THREE.SRGBColorSpace; this.ballTex.anisotropy = 4;
     this.shadowTex = new THREE.CanvasTexture(shapeSprite('soft', 64));
     this.shadowMat = new THREE.MeshBasicMaterial({ map: this.shadowTex, color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false });
     this.shadowGeo = new THREE.PlaneGeometry(0.05, 0.05); this.shadowGeo.rotateX(-Math.PI / 2);
@@ -395,7 +408,11 @@ export class Renderer {
   _ballMesh(id) {
     let b = this.ballMeshes.get(id);
     if (b) return b;
-    const mesh = new THREE.Mesh(this.ballGeo, this.ballMat);
+    const own = { uSharp: { value: 1 } };
+    const mat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, map: this.ballTex, metalness: 1, roughness: 0.05, envMapIntensity: 1.7 });
+    mirrorBall(mat, this.ballField, own);
+    const mesh = new THREE.Mesh(this.ballGeo, mat);
+    mesh.quaternion.setFromEuler(new THREE.Euler(-0.8, 0, 0)); // engraving towards the player
     mesh.castShadow = true;
     const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
     shadow.renderOrder = 1;
@@ -409,7 +426,7 @@ export class Renderer {
     const trail = new THREE.Mesh(geo, this.trailMat);
     trail.frustumCulled = false; trail.renderOrder = 3;
     this.fx.add(mesh, shadow, trail);
-    b = { mesh, shadow, trail, hist: [], N, seen: true, scale: 1 };
+    b = { mesh, shadow, trail, own, hist: [], N, seen: true, scale: 1 };
     this.ballMeshes.set(id, b);
     return b;
   }
@@ -442,8 +459,12 @@ export class Renderer {
           } else if(vInfo.x>2.5&&vInfo.x<3.5){
             float d=length(p); float w=0.6*n(p*5.0+vInfo.y*37.0+vInfo.z*1.5)+0.4*n(p*11.0-vInfo.y*19.0); a=smoothstep(0.5,0.12,d+(w-0.5)*0.42)*(0.35+0.9*w)*0.62;
           } else { a=smoothstep(0.5,0.05,length(p)); a*=a; }
-          gl_FragColor=vec4(vColor*a,1.0); }`,
-      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
+          float cover=0.0, age=vInfo.z;
+          if(vInfo.x>0.5&&vInfo.x<1.5) cover=0.6*min(1.0,(1.0-age)*5.0);
+          else if(vInfo.x>2.5&&vInfo.x<3.5) cover=0.42*min(1.0,age*6.0)*(1.0-age);
+          gl_FragColor=vec4(vColor*a,cover*a); }`,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      depthWrite: false, transparent: true,
     });
     this.pMat = mat;
     const pts = new THREE.Points(geo, mat);
@@ -654,20 +675,45 @@ export class Renderer {
     // lets the sides run off-screen; close follows the ball over half the table; top looks straight down
     const std = fitOne(portrait ? 61 : 48 - wide * 16, playPts, portrait ? 1.0 : 0.96);
     const dStd = std.pos.distanceTo(std.tgt);
-    // fixed orbit around a target: elevation (deg), distance as a share of the standard view
-    const orbit = (elevDeg, share, tz) => {
-      const e = (elevDeg * Math.PI) / 180;
-      const tgt = V(0, 0, tz);
-      return { pos: tgt.clone().add(V(0, Math.sin(e), Math.cos(e)).multiplyScalar(dStd * share)), tgt };
+    // a camera of fixed tilt and distance, moved along the table until the point (0, h, z) sits at height ndc
+    const slide = (elevDeg, dist, z, ndc, h = 0.03) => {
+      const e = (elevDeg * Math.PI) / 180, off = V(0, Math.sin(e), Math.cos(e)).multiplyScalar(dist), tgt = V(0, 0, 0), q = V(0, 0, 0);
+      let lo = -1.8, hi = 1.8;
+      for (let k = 0; k < 26; k++) {
+        tgt.z = (lo + hi) / 2;
+        cam.position.copy(tgt).add(off); cam.lookAt(tgt); cam.updateMatrixWorld();
+        if (q.set(0, h, z).project(cam).y < ndc) lo = tgt.z; else hi = tgt.z;
+      }
+      return { pos: tgt.clone().add(off), tgt };
+    };
+    // travelling views: at rest the flippers sit at the lower edge of the free screen, and the camera never
+    // shows more of the cabinet's front than that; it moves up with the ball until the far end is in the picture
+    const follow = (elevDeg, dist, near, share = 1) => {
+      const free = portrait ? botN + 104 / h : botN + 0.03; // thumbs and buttons cover the lower edge of a phone
+      const a = slide(elevDeg, dist, near, free), b = slide(elevDeg, dist, -0.54, topN - 0.05, 0.08);
+      return { ...a, dz: Math.min(0, b.tgt.z - a.tgt.z) * share };
     };
     // player's eye: low behind the flippers, the playfield fills the width, the far end at the top
     const eyePts = [V(-hw, 0.04, 0.52), V(hw, 0.04, 0.52), V(-hw, 0.04, -0.56), V(hw, 0.04, -0.56), V(-hw, 0.16, -0.57), V(hw, 0.16, -0.57)];
     const views = {
       player: fitOne(portrait ? 44 : 33 + wide * 5, eyePts, portrait ? 1.22 : 1.12 - wide * 0.1),
       std,
-      flat: orbit(portrait ? 34 : 20 - wide * 4, portrait ? 0.62 : 0.6, 0.08),
-      close: orbit(portrait ? 52 : 46, portrait ? 0.5 : 0.48, 0.12),
-      top: fitOne(portrait ? 84 : 80, playPts.map((q) => V(q.x, 0.04, q.z)), portrait ? 1.0 : 0.96),
+      flat: follow(portrait ? 34 : 24 - wide * 5, dStd * (portrait ? 0.62 : 0.58), portrait ? 0.485 : 0.5),
+      close: follow(portrait ? 52 : 46, dStd * (portrait ? 0.52 : 0.5), 0.47, 0.8),
+      top: portrait ? fitOne(84, playPts.map((q) => V(q.x, 0.04, q.z)), 1.0) : follow(78, fitOne(78, [V(-hw, 0.04, 0.5), V(hw, 0.04, 0.5), V(-hw, 0.04, -0.3 + wide * 0.3), V(hw, 0.04, -0.3 + wide * 0.3)], 0.96).pos.y / Math.sin((78 * Math.PI) / 180), 0.5),
+    };
+    // moments that need another look: the solo's strings, the flight, the tunnel, a dive into the crowd
+    const box = (x0, x1, y0, y1, h = 0.03) => [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].flatMap(([x, y]) => [this.wmm(x, y, 0), this.wmm(x, y, h * 1000)]);
+    this.camScenes = {
+      solo: fitOne(portrait ? 50 : 40, box(portrait ? 92 : 40, portrait ? 388 : 440, 104, 640), 0.96),
+      flight: fitOne(portrait ? 66 : 60, box(26, 454, 400, 985, 0.12), portrait ? 1.0 : 0.94),
+      tunnel: fitOne(portrait ? 62 : 56, box(portrait ? 120 : 90, portrait ? 360 : 390, 262, 460), 0.98),
+      ...Object.fromEntries([['surfL', -1], ['surfR', 1]].map(([n, s]) => {
+        // same picture for both sides, moved over to the rail with the crowd
+        const v = fitOne(portrait ? 48 : 42, box(portrait ? 160 : 80, portrait ? 360 : 440, 270, 620, 0.09), 0.98), dx = s * (portrait ? 0.18 : 0.14);
+        v.pos.x += dx; v.tgt.x += dx;
+        return [n, v];
+      })),
     };
     this.camViews = views;
     this.camPlay = views[this.view] || views.player;
@@ -716,8 +762,8 @@ export class Renderer {
   skullEject() { const s = this.parts.skull; s.nod = this.theme.figure === 'tower' ? 0.15 : 0.6; this.flashers.skull.v = 8; }
   gateSwing(id) { this.parts.gateSwing[id] = 1; }
   roxyLaugh(big) { const r = this.parts.roxy; r.len = big ? 2.6 : 1.25; r.laugh = r.len; }
-  /** The pin-up gets the ball between her legs: shriek, jump, skirt flies up, she spins, then giggles. */
-  roxyShriek(big) { const r = this.parts.roxy; r.shriek = big ? 1.9 : 1.5; r.shriekLen = r.shriek; r.len = big ? 2.8 : 2.0; r.laugh = r.len; }
+  /** The ball rushes through under the grate: the gust lifts her dress, she squeals and laughs. */
+  roxyShriek(big) { const r = this.parts.roxy; r.shriek = big ? 2.6 : 1.9; r.shriekLen = r.shriek; r.len = big ? 3.2 : 2.3; r.laugh = r.len; }
   /** Table position (metres) -> CSS pixels inside the canvas. */
   project(xm, ym, h = 0.03) {
     const v = this.w(xm, ym, h).project(this.camera);
@@ -852,31 +898,7 @@ export class Renderer {
         if (r.torso) { r.torso.rotation.x = r.torso0.x + sh * 0.02 + Math.sin(t * 0.9) * 0.008; r.torso.rotation.z = r.torso0.z + Math.sin(t * 0.7) * 0.012 + sh * 0.02; }
         if (r.head) { r.head.rotation.y = r.head0.y + Math.sin(t * (a > 0 ? 6 : 0.6)) * (0.7 + a * 0.4); }
         if (r.arm) { r.arm.rotation.z = r.arm0.z + Math.sin(t * 9) * (0.12 + a * 0.5); }
-      } else {
-      // shriek: p = seconds since the ball went through
-      r.shriek = Math.max(0, r.shriek - dt);
-      const p = r.shriek > 0 ? r.shriekLen - r.shriek : 99;
-      const s = r.shriek > 0 ? Math.min(1, p * 14, r.shriek * 3) : 0; // overall envelope
-      const hop = p < 0.42 ? Math.sin((p / 0.42) * Math.PI) : p < 0.66 ? 0.32 * Math.sin(((p - 0.42) / 0.24) * Math.PI) : 0;
-      const flare = s * (p < 0.12 ? p / 0.12 : Math.max(0.35, 1 - (p - 0.12) * 0.9));
-      if (r.root) {
-        r.root.position.y = r.rootP.y + 0.017 * hop * (this.reduced ? 0.4 : 1);
-        r.root.rotation.y = r.root0.y + (p < 1.2 ? Math.sin(p * 15) * 0.32 * s * (1 - p / 1.2) : 0);
-      }
-      if (r.skirt) {
-        const w = Math.sin(t * 31) * 0.5 + Math.sin(t * 19) * 0.5;
-        // the shape key billows the skirt into a bell; a little extra scale and wobble on top
-        for (const m of r.morphs) m.morphTargetInfluences[0] = Math.min(1, flare * (0.9 + 0.1 * w));
-        const sc = r.morphs.length ? 0.08 : 0.22;
-        r.skirt.scale.set(1 + sc * flare + w * 0.02 * flare, 1 - 0.06 * flare, 1 + sc * flare + w * 0.02 * flare);
-        r.skirt.rotation.z = r.skirt0.z + w * 0.1 * flare;
-        r.skirt.rotation.x = r.skirt0.x + Math.sin(t * 23) * 0.06 * flare;
-      }
-      const jerk = s * (p < 0.3 ? 1 : 0.5);
-      if (r.torso) { r.torso.rotation.x = r.torso0.x - 0.2 * a - 0.12 * jerk + sh * 0.035 + this.beatPulse * 0.03; r.torso.rotation.z = r.torso0.z + Math.sin(t * 1.7) * 0.025 + Math.sin(t * 22) * 0.06 * s; }
-      if (r.head) { r.head.rotation.x = r.head0.x - 0.34 * a - 0.12 * jerk + sh * 0.05 + this.beatPulse * 0.16 * (1 - a); r.head.rotation.y = r.head0.y + Math.sin(t * 13) * 0.25 * s; }
-      if (r.arm) { r.arm.rotation.z = r.arm0.z - a * 0.4 * Math.abs(Math.sin(t * 9)) - this.snarePulse * 0.1 - s * 0.35 * (0.6 + 0.4 * Math.sin(t * 24)); }
-      }
+      } else if (r.root) frameRoxy(this, r, dt, a, sh, game);
     }
     // M16 diverter swings to the side the next supply run will take; tunnel trapdoor opens when lit
     if (P.m16 && P.m16.o) {
@@ -912,6 +934,7 @@ export class Renderer {
     }
     this._camera(dt, game);
 
+    if (this.noDraw) return; // tests fast-forward without rendering
     // adaptive resolution
     this._perf(dt);
     this._reflect();
@@ -972,6 +995,14 @@ export class Renderer {
       scale = b.scale;
       this.w(x, y, h, b.mesh.position);
       b.mesh.scale.setScalar(Math.max(0.001, scale));
+      // real spin from the physics: rolling (qx, qy) and side spin (rz)
+      if (pb.mode !== 'held') {
+        const ax = this._spinV || (this._spinV = new THREE.Vector3()), qt = this._spinQ || (this._spinQ = new THREE.Quaternion());
+        ax.set(-pb.qy / R, pb.rz / R, -pb.qx / R);
+        const w = ax.length();
+        if (w > 0.01) b.mesh.quaternion.premultiply(qt.setFromAxisAngle(ax.divideScalar(w), w * dt));
+        b.own.uSharp.value += (clamp(1.5 - w * 0.016, 0.12, 1) - b.own.uSharp.value) * Math.min(1, dt * 12);
+      }
       b.mesh.visible = scale > 0.02;
       // shadow
       const sh = b.shadow;
@@ -989,7 +1020,7 @@ export class Renderer {
       this._trail(b);
     }
     for (const [id, b] of this.ballMeshes) {
-      if (!b.seen) { this.fx.remove(b.mesh, b.shadow, b.trail); b.trail.geometry.dispose(); this.ballMeshes.delete(id); }
+      if (!b.seen) { this.fx.remove(b.mesh, b.shadow, b.trail); b.trail.geometry.dispose(); b.mesh.material.dispose(); this.ballMeshes.delete(id); }
     }
   }
 
@@ -1097,7 +1128,7 @@ export class Renderer {
     for (const k in this.flashers) {
       const f = this.flashers[k];
       f.v = Math.max(0, f.v - dt * (k === 'storm' ? 30 : 34));
-      f.light.intensity = Math.min(f.v, 14) * 0.045;
+      f.light.intensity = Math.min(f.v, 12) * (k === 'storm' ? 0.04 : 0.03); // soft pools, no glare
     }
     // general illumination
     if (this._giDelay > 0) this._giDelay -= dt; else this.gi += (this.giTarget - this.gi) * Math.min(1, dt * 2.5);
@@ -1159,9 +1190,9 @@ export class Renderer {
       if (this.theme.jets === 'smoke') {
         // signal smoke: slow, billowing columns in the canister's colour
         const sc = this._smokeCols || (this._smokeCols = [new THREE.Color(0.35, 1, 0.2), new THREE.Color(0.75, 0.35, 1), new THREE.Color(1, 0.3, 0.15), new THREE.Color(1, 0.85, 0.2)]);
-        for (let k = 0; k < Math.ceil(n * 0.6); k++) {
-          up.set((Math.random() - 0.5) * 0.08, (0.32 + Math.random() * 0.25) * j.power, (Math.random() - 0.5) * 0.08 + 0.04);
-          this.emit(3, j.pos, up, 1.1 + Math.random() * 0.8, 0.05 + Math.random() * 0.04, sc[j.i % 4]);
+        for (let k = 0; k < 2; k++) {
+          up.set((Math.random() - 0.5) * 0.07, (0.3 + Math.random() * 0.25) * j.power, (Math.random() - 0.5) * 0.05 - 0.03);
+          this.emit(3, j.pos, up, 0.9 + Math.random() * 0.7, 0.032 + Math.random() * 0.024, sc[j.i % 4]);
         }
       } else for (let k = 0; k < n; k++) {
         up.set((Math.random() - 0.5) * 0.12, (1.1 + Math.random() * 0.7) * j.power, (Math.random() - 0.5) * 0.12 + 0.05);
@@ -1189,14 +1220,15 @@ export class Renderer {
       if (kind === 3) {
         // smoke: swells, fades in and out softly
         const f = Math.min(1, (1 - k) * 6) * k;
-        r *= 0.3 * f; g *= 0.3 * f; b *= 0.3 * f;
-        s *= 1 + (1 - k) * 3.2;
+        const lit = 0.15 * f * (0.45 + 0.55 * this.gi); // smoke is lit by the room, it does not glow
+        r *= lit; g *= lit; b *= lit;
+        s *= 1 + (1 - k) * 2.4;
       } else if (kind === 4) {
         r *= 0.5; g *= 0.55; b *= 0.6;
       } else if (kind === 1) {
         // flame: white-yellow core -> orange -> red, grows then shrinks
         const heat = k;
-        r = 1.25 * heat + 0.35; g = 0.78 * heat * heat + 0.05; b = 0.2 * heat * heat * heat;
+        r = 1.1 * heat + 0.3; g = 0.66 * heat * heat + 0.04; b = 0.16 * heat * heat * heat;
         s *= 0.8 + Math.sin(k * Math.PI) * 1.3;
         const f = k < 0.2 ? k / 0.2 : 1;
         r *= f; g *= f; b *= f;
@@ -1268,19 +1300,32 @@ export class Renderer {
     const sway = (1 - k) * (this.reduced ? 0.3 : 1);
     pos.x += Math.sin(t * 0.25) * 0.55 * sway;
     pos.y += Math.sin(t * 0.19) * 0.08 * sway;
-    // gentle ball follow while playing
-    let fx = 0, fz = 0, n = 0;
-    for (const b of game.phys.balls) { fx += b.x - TW / 2; fz += TL / 2 - b.y; n++; }
-    if (n) { fx /= n; fz /= n; }
-    this._fx = (this._fx || 0) + (fx - (this._fx || 0)) * Math.min(1, dt * 3);
-    this._fz = (this._fz || 0) + (fz - (this._fz || 0)) * Math.min(1, dt * 3);
-    const follow = k * (this.reduced ? 0 : 1);
-    tgt.x += this._fx * 0.035 * follow; tgt.z += this._fz * 0.03 * follow;
-    // flat and close views travel with the ball (camera and target together)
-    const travel = k * (this.view === 'close' ? 0.85 : this.view === 'flat' ? 0.4 : this.view === 'player' ? 0.18 : 0);
-    if (travel) {
-      const tx = clamp(this._fx, -0.12, 0.12) * travel * 0.6, tz = clamp(this._fz, -0.42, 0.42) * travel;
-      pos.x += tx; tgt.x += tx; pos.z += tz; tgt.z += tz;
+    // follow the ball that needs attention first: the one closest to the flippers, seen a moment ahead
+    let b0 = null;
+    for (const b of game.phys.balls) if (!b.locked && (!b0 || b.y + (b.vy || 0) * 0.2 < b0.y + (b0.vy || 0) * 0.2)) b0 = b;
+    const bx = b0 ? b0.x - TW / 2 : 0, by = b0 ? b0.y + clamp(b0.mode === 'free' ? b0.vy : 0, -2, 1) * 0.16 : 0.3;
+    this._fx = (this._fx || 0) + (clamp(bx, -0.2, 0.2) - (this._fx || 0)) * Math.min(1, dt * 3);
+    const up = clamp((by - 0.34) / 0.5, 0, 1), goalUp = up * up * (3 - 2 * up);
+    // up at leisure, but back down to the flippers quickly
+    this._fy = (this._fy || 0) + (goalUp - (this._fy || 0)) * Math.min(1, dt * (goalUp < (this._fy || 0) ? 7 : 2.8));
+    const calm = this.reduced ? 0.4 : 1, side = { close: 0.5, flat: 0.26, top: 0.2, player: 0.1, std: 0.05 }[this.view] || 0;
+    pos.x += this._fx * side * k * calm; tgt.x += this._fx * side * k * calm + this._fx * 0.03 * k * calm;
+    if (p.dz) { pos.z += p.dz * this._fy * k; tgt.z += p.dz * this._fy * k; }
+    // special moments: glide over, stay as long as they last, glide back
+    const want = this.reduced || this.camFree || game.state !== 'playing' ? null : game.solo ? 'solo' : game.flight ? 'flight' : game.surf ? `surf${game.surf.side}`
+      : game.phys.balls.some((b) => b.level === 0 && b.mode === 'free') && game.phys.balls.length === 1 ? 'tunnel' : null;
+    const SC = this._sc || (this._sc = { k: 0, pos: V(0, 0, 0), tgt: V(0, 0, 0) });
+    const goal = want && this.camScenes[want];
+    if (goal) {
+      const e = SC.k < 0.02 ? 1 : Math.min(1, dt * 3), z = want.startsWith('surf') ? clamp(0.445 - game.surf.ball.y, -0.42, 0.1) : 0;
+      SC.pos.lerp(this._sp ? this._sp.copy(goal.pos) : (this._sp = goal.pos.clone()), e); SC.tgt.lerp(this._st ? this._st.copy(goal.tgt) : (this._st = goal.tgt.clone()), e);
+      if (z || SC.z) { SC.z = (SC.z || 0) + (z - (SC.z || 0)) * Math.min(1, dt * 3); }
+    }
+    SC.k += ((goal ? 1 : 0) - SC.k) * Math.min(1, dt * (goal ? 2.6 : 2.0));
+    if (!goal && SC.k < 0.002) { SC.k = 0; SC.z = 0; }
+    if (SC.k > 0.002) {
+      const s = SC.k * SC.k * (3 - 2 * SC.k), dz = want && want.startsWith('surf') ? SC.z || 0 : 0;
+      pos.lerp(this._sp.copy(SC.pos).setZ(SC.pos.z + dz), s); tgt.lerp(this._st.copy(SC.tgt).setZ(SC.tgt.z + dz), s);
     }
     // shake
     this.trauma = Math.max(0, this.trauma - dt * 2.2);

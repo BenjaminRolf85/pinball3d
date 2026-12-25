@@ -48,7 +48,8 @@
   --solo-l: #ff5a2e; --solo-r: #4aa8ff;
   /* printed plastics on slingshots and islands */
   --plastic-ray: rgba(255, 110, 45, 0.21); --plastic-dot-dark: rgba(0, 0, 0, 0.5); --plastic-dot-warm: rgba(255, 179, 71, 0.55);
-  --crowd-a: #6a5480; --crowd-b: #b03a34; --crowd-c: #3f66a6; --crowd-d: #c98f52;
+  --crowd-a: #2c2836; --crowd-b: #8c2a28; --crowd-c: #2f4c7c; --crowd-d: #6b6258;
+  --fan-skin-a: #e0ab86; --fan-skin-b: #b07a55; --fan-skin-c: #7a4e34; --fan-hair-a: #1c1310; --fan-hair-b: #5a3418; --fan-hair-c: #c79a4e; --fan-hair-d: #8c1f1a;
   --lamp-orange: #ff6a1a;
   --lamp-red: #ff1d2a;
   --lamp-blue: #4fb8ff;
@@ -141,7 +142,7 @@
   --scene-bg: #050604;
   --scene-fog: #0a0c07;
   --room-a: #ff8a2a; --room-b: #5e9a3c; --room-floor: #0d0e09; --room-bulb: #ffd27a; --grade-shadow: #10160a; --firefly: #d8ff7a;
-  --river-deep: #0f3a38; --river-light: #5fb8a4; --river-foam: #dff2e6; --zone: #9cff7a; --soldier: #66743a; --soldier-skin: #c08e68;
+  --river-deep: #0f3a38; --river-light: #5fb8a4; --river-foam: #dff2e6; --zone: #9cff7a; --lantern: #ffb45a; --soldier: #66743a; --soldier-skin: #c08e68;
   --plastic-camo-a: #3f4a22; --plastic-camo-b: #2a3218; --plastic-camo-c: #6b6a3a; --plastic-camo-d: #4a3a22;
   --lamp-orange: #ff9a1a;
   --lamp-red: #ff3020;

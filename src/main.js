@@ -960,6 +960,17 @@ function measure() {
   renderer.resize(Math.max(2, Math.round(r.width)), Math.max(2, Math.round(r.height)), { top: centred ? Math.max(0, d.bottom - r.top) : 0, bottom: 0 });
 }
 
+/** Lower right corner of the display: what matters right now on this table. */
+function statusText() {
+  if (game.solo) return t('info_streak', { n: game.solo.streak });
+  if (game.surf) return t('info_claps', { n: game.surf.claps });
+  if (game.flight) return t('info_fuel', { n: Math.max(0, Math.ceil(game.flight.fuel)) });
+  if (game.scoreX > 1) return '2X';
+  if (TABLE.id === 'alien') return t('info_wave', { n: (game.level - 1) * 5 + game.waveIdx + 1 });
+  if (game.bonusX > 1) return `BONUS X${game.bonusX}`;
+  return TABLE.id === 'rotor' ? t('info_saved', { n: game.rescued || 0 }) : `VOL ${game.volume}`;
+}
+
 let last = 0;
 let xrCtl = null;
 function tick(now) {
@@ -989,7 +1000,7 @@ function step(now) {
   app.dataset.plunger = game.plunger.held ? 'on' : 'off';
   if (game.plunger.held) app.style.setProperty('--charge', game.plunger.charge.toFixed(3));
   dmd.setHint(inShooter && !game.plunger.held ? t(touchSeen ? 'd_launch' : 'd_launchKey') : null);
-  dmd.info = game.state === 'playing' ? (game.scoreX > 1 ? '2X' : game.bonusX > 1 ? `BONUS X${game.bonusX}` : `VOL ${game.volume}`) : '';
+  dmd.info = game.state === 'playing' ? statusText() : '';
   let roll = 0;
   if (!paused && game.state === 'playing') for (const b of game.phys.balls) if (b.mode !== 'held') roll = Math.max(roll, Math.min(1, (Math.hypot(b.vx, b.vy) + (b.mode === 'ramp' ? b.sv : 0)) / 3));
   audio.setRoll(roll);
@@ -1086,7 +1097,9 @@ async function boot() {
   $('loading').hidden = true;
   show('start');
   setupXR();
-  window.__rg = { game, renderer, audio, dmd, jukebox, startGame, requestStart, store, show, table: TABLE.id, switchTable, xr: () => xrCtl };
+  // for tests and pictures: play on for some seconds without drawing, then draw one frame
+  const advance = (sec) => { renderer.noDraw = true; for (let i = Math.round(sec * 60); i > 0; i--) step(last + 1000 / 60); renderer.noDraw = false; step(last + 1000 / 60); };
+  window.__rg = { advance, game, renderer, audio, dmd, jukebox, startGame, requestStart, store, show, table: TABLE.id, switchTable, xr: () => xrCtl };
   last = performance.now();
   requestAnimationFrame(tick);
 }

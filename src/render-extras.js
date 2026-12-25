@@ -20,22 +20,25 @@ export function lightUniforms() {
 }
 
 // ------------------------------------------------------------------ table scenery
+/** One concert-goer, ~34 mm tall, as two shapes: clothes (hips to shoulders, sleeves) and skin with hair. */
 function fanGeometry() {
-  // one concert-goer with raised arms, ~34 mm tall (non-indexed, merged by hand)
-  const parts = [];
-  const put = (g, x, y, z, rz = 0) => { const q = g.toNonIndexed(); q.rotateZ(rz); q.translate(x, y, z); parts.push(q); };
-  put(new THREE.CapsuleGeometry(5, 11, 3, 8), 0, 10.5, 0);
-  put(new THREE.SphereGeometry(4.1, 10, 8), 0, 25, 0);
-  put(new THREE.CapsuleGeometry(1.6, 12, 2, 6), -6.4, 24, 0, 0.32);
-  put(new THREE.CapsuleGeometry(1.6, 12, 2, 6), 6.4, 24, 0, -0.32);
-  const out = new THREE.BufferGeometry();
-  for (const n of ['position', 'normal']) {
-    const arr = new Float32Array(parts.reduce((s, p) => s + p.attributes[n].array.length, 0)); let o = 0;
-    for (const p of parts) { arr.set(p.attributes[n].array, o); o += p.attributes[n].array.length; }
-    out.setAttribute(n, new THREE.BufferAttribute(arr, 3));
-  }
-  out.scale(MM, MM, MM);
-  return out;
+  const merge = (list) => {
+    const parts = list.map(([g, x, y, z, rz = 0, sx = 1, sz = 1]) => { const q = g.toNonIndexed(); q.scale(sx, 1, sz); q.rotateZ(rz); q.translate(x, y, z); return q; });
+    const out = new THREE.BufferGeometry();
+    for (const n of ['position', 'normal']) {
+      const arr = new Float32Array(parts.reduce((s, p) => s + p.attributes[n].array.length, 0)); let o = 0;
+      for (const p of parts) { arr.set(p.attributes[n].array, o); o += p.attributes[n].array.length; }
+      out.setAttribute(n, new THREE.BufferAttribute(arr, 3));
+    }
+    out.scale(MM, MM, MM);
+    return out;
+  };
+  const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 2, 7), ball = (r) => new THREE.SphereGeometry(r, 9, 7);
+  return {
+    cloth: merge([[cap(4.6, 9), 0, 13, 0, 0, 1.12, 0.78], [cap(2.1, 7), -2.4, 4.5, 0], [cap(2.1, 7), 2.4, 4.5, 0], [cap(1.65, 4.4), -6.4, 20.4, 0, 0.62], [cap(1.65, 4.4), 6.4, 20.4, 0, -0.62]]),
+    skin: merge([[ball(3.4), 0, 25.6, 0.3, 0, 0.92, 1], [cap(1.15, 5.6), -9.0, 26.2, 0, 0.24], [cap(1.15, 5.6), 9.0, 26.2, 0, -0.24], [ball(1.5), -9.9, 30.6, 0], [ball(1.5), 9.9, 30.6, 0]]),
+    hair: merge([[ball(3.75), 0, 26.5, -0.7, 0, 0.98, 0.95]]),
+  };
 }
 
 export function buildExtras(R) {
@@ -53,11 +56,13 @@ export function buildExtras(R) {
     // the crowd along both side rails
     const spots = [];
     for (const side of [-1, 1]) for (let k = 0; k < 27; k++) { const y = 90 + k * 40; if ([640, 880].some((q) => Math.abs(y - q) < 26) || y > 1010) continue; spots.push([side < 0 ? -13 : L.table.W + 13, y, side]); }
-    X.crowd = new THREE.InstancedMesh(fanGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, envMapIntensity: 0.5 }), spots.length);
-    X.crowd.frustumCulled = false;
+    const fan = fanGeometry(), cloth = () => new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0, envMapIntensity: 0.5 });
+    X.crowd = new THREE.InstancedMesh(fan.cloth, cloth(), spots.length); X.faces = new THREE.InstancedMesh(fan.skin, cloth(), spots.length); X.hairs = new THREE.InstancedMesh(fan.hair, cloth(), spots.length);
+    for (const m of [X.crowd, X.faces, X.hairs]) { m.frustumCulled = false; m.castShadow = m === X.crowd; }
+    const skins = ['--fan-skin-a', '--fan-skin-b', '--fan-skin-c'].map((n) => token(n, '#c08e68')), hairs = ['--fan-hair-a', '--fan-hair-b', '--fan-hair-c', '--fan-hair-d'].map((n) => token(n, '#2a1a12'));
     const cols = ['--crowd-a', '--crowd-b', '--crowd-c', '--crowd-d'].map((n) => token(n, '#33232b'));
-    X.fans = spots.map(([x, y, side], i) => { X.crowd.setColorAt(i, cols[(i * 7) % 4]); return { p: R.wmm(x, y, 41), side, ph: (i * 2.399) % TAU, s: 0.86 + ((i * 37) % 10) / 36 }; });
-    group.add(X.crowd);
+    X.fans = spots.map(([x, y, side], i) => { X.crowd.setColorAt(i, cols[(i * 7) % 4]); X.faces.setColorAt(i, skins[(i * 5) % 3]); X.hairs.setColorAt(i, hairs[(i * 3 + (i >> 2)) % 4]); return { p: R.wmm(x, y, 41), side, ph: (i * 2.399) % TAU, s: 0.86 + ((i * 37) % 10) / 36 }; });
+    group.add(X.crowd, X.faces, X.hairs);
   }
   if (id === 'rotor') {
     X.fire = R.wmm(-12, 250, 42);
@@ -120,9 +125,9 @@ export function frameExtras(R, X, U, dt, game) {
       // the fans under a stage diver stretch up and carry the ball
       const near = dive ? Math.max(0, 1 - Math.hypot(f.p.x - dive.x, f.p.z - dive.z) / 0.075) : 0;
       X.v.y += near * 0.009;
-      X.m.compose(X.v, X.q.setFromEuler(X.e), X.s.set(f.s, f.s * (1 + near * 0.22), f.s)); X.crowd.setMatrixAt(i, X.m);
+      X.m.compose(X.v, X.q.setFromEuler(X.e), X.s.set(f.s, f.s * (1 + near * 0.22), f.s)); X.crowd.setMatrixAt(i, X.m); X.faces.setMatrixAt(i, X.m); X.hairs.setMatrixAt(i, X.m);
     });
-    X.crowd.instanceMatrix.needsUpdate = true;
+    X.crowd.instanceMatrix.needsUpdate = X.faces.instanceMatrix.needsUpdate = X.hairs.instanceMatrix.needsUpdate = true;
   } else if (id === 'rotor') {
     const heli = P.heli && P.heli.lift ? P.heli.lift : 0, fl = game.flight;
     spot(0, 230 + Math.sin(t * 0.37) * 140, 590 + Math.sin(t * 0.61 + 1) * 210, 58, R.colors.white, 0.5); // watchtower searchlight

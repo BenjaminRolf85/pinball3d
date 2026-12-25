@@ -58,34 +58,98 @@ export function buildEnvironment(renderer) {
 
 // ------------------------------------------------------------------ the room
 /** Polished floor with the cabinet's underglow, and a dark wall that picks up the table's colours. */
-export function buildRoom() {
+/**
+ * The place the machine stands in, one per table: a concert stage with moving spotlights and a crowd,
+ * a jungle clearing at dusk, a burning city seen from above. All of it is painted by two small shaders
+ * and stays dark enough to keep the eye on the playfield.
+ */
+const PLACE = {
+  riff: {
+    floor: `
+      // stage planks with a satin varnish
+      vec2 q=vec2(p.x*7.5,p.y*0.9); float row=floor(q.x); float off=hash(vec2(row,3.0));
+      float seam=max(smoothstep(0.46,0.5,abs(fract(q.x)-0.5)),smoothstep(0.494,0.5,abs(fract(q.y+off)-0.5)));
+      float grain=noise(vec2(p.x*70.0,p.y*5.0+row*7.0));
+      col=uFloor*(0.75+0.7*hash(vec2(row,floor(q.y+off)))+0.4*grain)*(1.0-0.65*seam);
+      // four moving heads sweep over it
+      for(int i=0;i<4;i++){ float f=float(i); float s=i<2?-1.0:1.0;
+        vec2 c=vec2(s*(1.15+0.35*sin(uTime*0.31+f*1.9)),-0.1+0.95*sin(uTime*0.23+f*2.3)); float d=length((p-c)*vec2(1.0,0.8));
+        float spot=smoothstep(0.54,0.26,d);
+        col+=mix(uA,uB,mod(f,2.0))*spot*(0.075+0.035*uPulse)*(0.55+0.65*grain)*(1.0-0.5*seam); }`,
+    wall: `
+      // light cones from the rig and the front rows with their arms up
+      float cone=0.0; for(int i=0;i<5;i++){ float f=float(i)-2.0; float c=f*0.55+0.22*sin(uTime*0.4+f*1.7); cone+=smoothstep(0.17,0.0,abs(a-c*(1.0+0.25*(4.0-h))))*smoothstep(0.2,3.6,h)*0.5; }
+      col+=mix(uA,uB,0.5+0.5*sin(a*4.0+uTime*0.2))*cone*0.10;
+      float cell=a*21.0, id=floor(cell), x=fract(cell)-0.5, tall=0.85+0.35*hash(vec2(id,2.0))+0.05*sin(uTime*5.0+id*1.3)*(0.4+uPulse);
+      float head=length(vec2(x*0.34,h-tall))-0.085, body=max(abs(x)*0.34-0.12,h-tall+0.10), arm=min(length(vec2((abs(x)-0.36)*0.34,max(0.0,abs(h-tall-0.05)-0.20)))-0.030,9.0);
+      float who=min(min(head,body),mix(9.0,arm,step(0.45,hash(vec2(id,8.0))))); float crowd=smoothstep(0.012,-0.012,who);
+      col=mix(col,uBg*0.5,crowd); col+=mix(uA,uB,step(0.5,hash(vec2(id,5.0))))*0.07*smoothstep(0.045,0.0,abs(who))*(1.0-crowd*0.5)*smoothstep(tall-0.32,tall-0.02,h);`,
+  },
+  rotor: {
+    floor: `
+      // fern and broad leaves in three layers, dappled by the last light
+      float l1=leaf(p*2.6+vec2(0.03*sin(uTime*0.5),0.0)), l2=leaf(p*3.9+7.3), l3=leaf(p*5.6+3.1);
+      col=uFloor*(0.6+0.5*noise(p*9.0));
+      col=mix(col,uB*0.04,l3); col=mix(col,uB*0.062,l2); col=mix(col,uB*0.095,l1);
+      float sun=smoothstep(0.52,0.78,noise(p*1.5+vec2(uTime*0.02,0.0))*0.65+noise(p*3.7-uTime*0.015)*0.35);
+      col*=0.7+1.5*sun; col+=uA*sun*0.018;
+      // glow of the camp fire on the left
+      float fire=exp(-length(p-vec2(-0.62,0.25))*1.9)*(0.85+0.15*sin(uTime*9.0)*sin(uTime*5.3)); col+=uA*fire*0.085*(0.4+l1+0.5*l2);`,
+    wall: `
+      // dusk behind the hills, palms in front
+      vec3 dusk=mix(uA*vec3(0.9,0.55,0.35),vec3(0.10,0.05,0.16),smoothstep(0.4,3.4,h)); col=uBg+dusk*0.20*smoothstep(4.6,0.6,h);
+      float sunD=length(vec2((a+0.25)*3.4,h-1.35)); col+=uA*0.30*smoothstep(0.52,0.47,sunD)+uA*0.10*exp(-sunD*1.6);
+      float hill=0.75+0.55*noise(vec2(a*2.6,1.0))+0.16*noise(vec2(a*9.0,4.0)); col=mix(col,uBg+uB*0.02,smoothstep(0.03,-0.03,h-hill));
+      for(int i=0;i<9;i++){ float f=float(i); float c=-1.55+f*0.39+0.16*hash(vec2(f,1.0)); float top=1.7+0.9*hash(vec2(f,2.0)); float x=(a-c-0.05*sin(h*0.9+f))*6.6;
+        float trunk=smoothstep(0.055,0.035,abs(x))*step(h,top); vec2 v=vec2(x,h-top); float r=length(v), an=atan(v.y,v.x);
+        float frond=smoothstep(0.10,0.02,abs(sin(an*3.5+0.6*r+f)))*smoothstep(0.95,0.75,r+0.35*max(0.0,v.y))*step(-0.75,v.y); col=mix(col,uBg*0.6,max(trunk,frond)); }`,
+  },
+  alien: {
+    floor: `
+      // the city at night from high above: blocks, streets, traffic, fires, a scanning ring
+      vec2 q=vec2(p.x*0.985-p.y*0.17,p.x*0.17+p.y*0.985)*vec2(3.1,2.5); vec2 id=floor(q), f=fract(q); vec2 e=min(f,1.0-f);
+      float big=step(0.5,1.0-step(0.5,mod(id.x,4.0))); float street=max(smoothstep(0.05+0.04*big,0.0,e.x),smoothstep(0.05,0.0,e.y));
+      col=uFloor*(0.6+0.5*hash(id))+uB*0.012*hash(id+4.0);
+      vec2 w=fract(f*9.0)-0.5; float lit=step(0.66,hash(floor(f*9.0)+id*13.0))*smoothstep(0.30,0.16,max(abs(w.x),abs(w.y)))*(1.0-street);
+      col+=mix(vec3(1.0,0.62,0.25),uB*1.3,step(0.7,hash(id+9.0)))*lit*0.075*(0.4+0.6*hash(floor(f*9.0)+id));
+      col+=vec3(1.0,0.55,0.18)*street*0.045;
+      float car=smoothstep(0.045,0.0,abs(f.x-0.015))*smoothstep(0.93,1.0,fract(q.y*1.3-uTime*0.35*(hash(vec2(id.x,1.0))>0.5?1.0:-1.0)+hash(vec2(id.x,6.0)))); col+=vec3(1.0,0.9,0.7)*car*0.35;
+      float burn=smoothstep(0.80,0.99,noise(p*5.5+11.0)); col+=vec3(1.0,0.36,0.08)*burn*0.12*(0.7+0.3*sin(uTime*7.0+p.x*20.0));
+      float ring=mod(uTime*0.42,3.6); col+=uA*0.11*smoothstep(0.05,0.0,abs(r-ring))*exp(-r*0.55);`,
+    wall: `
+      // stars, two far saucers, a broken skyline
+      vec2 q=vec2(a*46.0,h*9.0); vec2 id=floor(q); float st=step(0.955,hash(id))*smoothstep(0.34,0.0,length(fract(q)-0.5)); col+=vec3(0.75,0.85,1.0)*st*0.5*(0.6+0.4*sin(uTime*2.0+hash(id+2.0)*40.0))*smoothstep(1.0,2.6,h);
+      for(int i=0;i<2;i++){ float f=float(i); vec2 v=vec2((a+0.75-1.6*f-0.08*sin(uTime*0.3+f))*6.6,h-3.1-0.15*sin(uTime*0.5+f*2.0)); float hull=length(v*vec2(1.0,3.6))-0.42; col=mix(col,uBg+uB*0.05,smoothstep(0.02,-0.02,hull)); col+=uA*0.35*smoothstep(0.05,0.0,abs(hull))*step(v.y,0.02); col+=uA*0.05*smoothstep(0.30,0.0,abs(v.x)*(1.0/(1.0-v.y*0.6)))*step(v.y,0.0)*smoothstep(-2.4,0.0,v.y); }
+      float cx=a*17.0, bi=floor(cx), bh=0.7+1.5*hash(vec2(bi,1.0))*hash(vec2(bi,4.0))+0.12*step(0.5,fract(cx*2.0))*hash(vec2(bi,3.0)); float bld=step(h,bh);
+      col=mix(col,uBg*0.7+uB*0.015,bld); vec2 wq=vec2(fract(cx)*6.0,h*9.0); float wl=step(0.62,hash(floor(wq)+bi*7.0))*step(0.25,fract(wq.x))*step(0.35,fract(wq.y)); col+=mix(vec3(1.0,0.6,0.25),uB,step(0.75,hash(vec2(bi,9.0))))*wl*bld*0.11;`,
+  },
+};
+
+export function buildRoom(theme = 'riff') {
   const uniforms = {
     uA: { value: token('--room-a', '#ff5a1f') }, uB: { value: token('--room-b', '#3aa0ff') },
     uFloor: { value: token('--room-floor', '#0c0a10') }, uBg: { value: token('--scene-bg', '#050408') },
     uTime: { value: 0 }, uPulse: { value: 0 }, uAlarm: { value: 0 },
   };
+  const place = PLACE[theme] || PLACE.riff;
   const vertexShader = 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }';
   const head = `varying vec3 vW; uniform vec3 uA,uB,uFloor,uBg; uniform float uTime,uPulse,uAlarm;
     float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-    float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }`;
+    float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+    float leaf(vec2 p){ vec2 i=floor(p),f=fract(p)-0.5; float a=hash(i)*6.283; f+=(vec2(hash(i+5.0),hash(i+9.0))-0.5)*0.35; f=mat2(cos(a),-sin(a),sin(a),cos(a))*f;
+      float w=0.17*(1.0-pow(min(1.0,abs(f.y)*2.15),2.0)); return smoothstep(w,w-0.03,abs(f.x))*(1.0-0.5*smoothstep(0.022,0.0,abs(f.x)))*(0.55+0.45*hash(i+2.0)); }`;
   const floor = new THREE.Mesh(new THREE.CircleGeometry(7, 64), new THREE.ShaderMaterial({
     uniforms, vertexShader,
     fragmentShader: `${head}
       void main(){
-        vec2 p=vW.xz; float r=length(p);
-        // large polished tiles, faint joints, slight wear
-        vec2 q=vec2(p.x+p.y,p.x-p.y)*0.95; vec2 g=abs(fract(q)-0.5); vec2 fw=fwidth(q)*0.8+0.001;
-        float joint=max(smoothstep(0.5-fw.x-0.003,0.5,g.x),smoothstep(0.5-fw.y-0.003,0.5,g.y));
-        vec2 id=floor(q); float tone=0.75+0.5*hash(id); float wear=0.8+0.4*noise(p*7.0);
-        vec3 col=uFloor*tone*wear*(1.0-0.25*joint);
-        // neon under the cabinet: distance to its footprint, one colour per side
+        vec2 p=vW.xz; float r=length(p); vec3 col=vec3(0.0);
+        ${place.floor}
+        // glow from under the cabinet, one colour per side
         vec2 d=abs(p-vec2(0.0,0.02))-vec2(0.27,0.6); float sd=length(max(d,0.0))+min(max(d.x,d.y),0.0);
-        float glow=exp(-max(sd,0.0)*2.6); vec3 neon=mix(uA,uB,smoothstep(-0.55,0.55,p.x+0.25*p.y));
-        neon=mix(neon,vec3(1.0,0.05,0.03),uAlarm);
-        col+=neon*glow*(0.13+0.06*uPulse)*(0.65+0.35*tone)*(1.0-0.25*joint);
-        // long soft reflections of the room's lights in the polish
-        col+=uA*0.035*exp(-pow((p.x+2.1)*1.6,2.0))+uB*0.035*exp(-pow((p.x-2.1)*1.6,2.0));
-        col=mix(col,uBg,smoothstep(1.4,5.2,r));
+        vec3 neon=mix(uA,uB,smoothstep(-0.55,0.55,p.x+0.25*p.y)); neon=mix(neon,vec3(1.0,0.05,0.03),uAlarm);
+        col+=neon*exp(-max(sd,0.0)*3.4)*(0.075+0.045*uPulse);
+        col=mix(col,vec3(0.35,0.01,0.005)*(0.3+col*3.0),uAlarm*0.6);
+        col=mix(col,uBg,smoothstep(1.7,5.4,r));
         gl_FragColor=vec4(col,1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -98,12 +162,8 @@ export function buildRoom() {
       void main(){
         float a=atan(vW.x,-vW.z), h=vW.y+0.92;
         vec3 neon=mix(uA,uB,smoothstep(-0.9,0.9,a)); neon=mix(neon,vec3(1.0,0.05,0.03),uAlarm);
-        vec3 col=uBg+neon*(0.10*exp(-h*0.9)+0.035*exp(-pow(h-2.2,2.0)*0.8));
-        // out-of-focus lights far behind the machine
-        vec2 q=vec2(a*7.0,h*1.7); vec2 id=floor(q), f=fract(q)-0.5; float n=hash(id+3.0);
-        vec2 o=(vec2(hash(id+7.0),hash(id+11.0))-0.5)*0.5; float R=0.10+0.16*hash(id+5.0);
-        float b=smoothstep(R,R*0.72,length((f-o)*vec2(1.0,0.95)))*step(0.72,n)*smoothstep(0.5,1.2,h)*smoothstep(4.2,2.0,h);
-        col+=mix(uA,uB,hash(id+13.0))*b*(0.10+0.03*sin(uTime*0.7+n*40.0));
+        vec3 col=uBg+neon*(0.07*exp(-h*0.9)+0.025*exp(-pow(h-2.2,2.0)*0.8));
+        ${place.wall}
         gl_FragColor=vec4(col,1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -148,10 +208,13 @@ export class Lacquer {
           }
           if (uRefl > 0.001) {
             vec4 rc = uReflMat * vec4(vPfW, 1.0); vec2 ruv = rc.xy / rc.w;
-            vec3 rf = vec3(0.0);
-            for (int i = 0; i < 5; i++) { vec2 o = i == 0 ? vec2(0.0) : vec2(i < 3 ? 1.0 : -1.0, (i == 1 || i == 4) ? 1.0 : -1.0); rf += min(texture2D(tRefl, ruv + o * uReflPx).rgb, vec3(3.0)); }
+            // lacquer smears a mirror image towards the viewer: thin bright edges turn into a soft sheen
+            vec3 rf = vec3(0.0); float rw = 0.0;
+            for (int i = 0; i < 9; i++) { float t = (float(i) - 4.0) * 0.25; float w = 1.0 - 0.55 * abs(t); vec2 o = vec2(mod(float(i), 2.0) * 1.8 - 0.9, t * (1.5 + 6.5 * abs(t)));
+              rf += w * min(texture2D(tRefl, ruv + o * uReflPx).rgb, vec3(1.3)); rw += w; }
+            rf /= rw;
             float ct = clamp(normalize(cameraPosition - vPfW).y, 0.0, 1.0);
-            outgoingLight += rf * 0.2 * uRefl * (0.085 + 0.75 * pow(1.0 - ct, 3.0));
+            outgoingLight += rf * uRefl * (0.10 + 0.75 * pow(1.0 - ct, 3.0));
           }
           #include <opaque_fragment>`);
     };
@@ -195,12 +258,14 @@ export class Lacquer {
 }
 
 // ------------------------------------------------------------------ the ball mirrors the artwork below it
-export function mirrorBall(mat, uniforms) {
+/** Chrome ball that mirrors the artwork below it. own.uSharp fades the engraving out while it spins fast. */
+export function mirrorBall(mat, uniforms, own) {
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms);
+    Object.assign(sh.uniforms, uniforms, own);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBallW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBallW = (modelMatrix * vec4(position, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBallW; uniform sampler2D tField; uniform float uField; uniform vec2 uSize;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBallW; uniform sampler2D tField; uniform float uField,uSharp; uniform vec2 uSize;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuse * 0.94, diffuseColor.rgb, uSharp);')
       .replace('#include <opaque_fragment>', `
         {
           vec3 wn = inverseTransformDirection(normal, viewMatrix);
@@ -209,7 +274,7 @@ export function mirrorBall(mat, uniforms) {
             vec3 hit = vBallW + rd * (vBallW.y / -rd.y);
             vec2 fuv = vec2(hit.x / uSize.x + 0.5, hit.z / uSize.y + 0.5);
             vec2 e = smoothstep(vec2(0.0), vec2(0.02), fuv) * smoothstep(vec2(0.0), vec2(0.02), 1.0 - fuv);
-            vec3 art = texture2D(tField, fuv).rgb * uField;
+            vec3 art = texture2D(tField, fuv).rgb * uField * diffuseColor.rgb;
             // the contact point is in the ball's own shadow
             art *= smoothstep(0.0, 0.022, length(hit.xz - vBallW.xz) + 0.004);
             outgoingLight = mix(outgoingLight, art * 1.15 + outgoingLight * 0.62 + vec3(0.05), e.x * e.y * smoothstep(0.01, 0.12, -rd.y));

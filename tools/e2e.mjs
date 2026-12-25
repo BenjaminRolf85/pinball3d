@@ -24,7 +24,7 @@ await page.tap('#lang-de');
 check('german ui', (await page.textContent('#btn-play')).trim() === 'Spiel starten');
 check('table loaded: ' + TABLE, await page.evaluate((tb) => window.__rg.table === tb && document.documentElement.dataset.table === tb, TABLE));
 await page.tap('#btn-help'); check('help opens', await page.isVisible('#screen-help'));
-check('help has rules', (await page.locator('#help-rules li').count()) === ({ rotor: 9, alien: 8 }[TABLE] || 10));
+check('help has rules', (await page.locator('#help-rules li').count()) === ({ rotor: 9, alien: 8 }[TABLE] || 12));
 await page.tap('#btn-help-back');
 await page.tap('#btn-finds'); check('discoveries screen lists six', (await page.locator('#finds-list li').count()) === 6); await page.tap('#btn-finds-back');
 await page.tap('#btn-play');
@@ -59,43 +59,65 @@ const res = await page.evaluate(async (BUDGET) => {
   game.on((e) => { seen[e.type] = (seen[e.type] || 0) + 1; });
   const hold = { L: 0, R: 0 };
   let games = 0, frames = 0, forced = false;
-  const dt = 1 / 120;
+  const dt = 1 / 120, table = window.__rg.table;
   const t0 = performance.now();
-  // force the rare paths early in the first game
-  game.lockLit = true; game.extraBallLit = true; game.volume = 10; game.volumeProgress = 5;
-  if (window.__rg.table !== 'rotor') game.locks = 2;
-  game.tunnels = 2; game.ballSaveArmed = false; game.ballSaveUntil = 0;
-  if (window.__rg.table === 'alien') game._startWave();
-  // one ball over the wire ramp, so the short run does not depend on a lucky shot
-  if (window.__rg.table === 'riff') { const r = game.phys.addBall(350, 560); game.phys.sendToRail(r, 'ramp', 1.2); }
-  // one visit to the upper playfield
-  if (game.deck) { const b = game.phys.addBall(377, 896); b.mode = 'held'; game.deck.lift(b); }
+  // most frames only run the scene's logic, some are drawn
+  const tick = () => { game.update(dt); if (++frames % 20 === 0) { renderer.noDraw = frames % 400 !== 0; renderer.frame(dt * 20, game); renderer.noDraw = false; } };
+  const run = (sec, each) => { for (let t = 0; t < sec; t += dt) { if (each) each(t); tick(); } };
+  const flip = (id, down) => game.flipper(id, down);
+  // plays any table: flips whatever flipper a ball is about to touch, steers, aims, plays along
+  const bot = () => {
+    if (game.solo) { for (const n of game.solo.notes) if (!n.res && !n.tried && game.time >= n.t + (Math.random() - 0.5) * 0.1) { n.tried = true; flip(n.side, true); flip(n.side, false); } return; }
+    if (game.flight) { const f = game.flight, z = f.course, d = z ? z.x - f.x - f.vx * 0.35 : 0; flip('L', d < -14); flip('R', d > 14); return; }
+    if (game.aim && game.time - game.aim.t0 > 0.6 + Math.random()) { flip('L', true); return; }
+    const want = {};
+    for (const f of game.phys.flippers) for (const b of game.phys.balls) {
+      if (b.mode !== 'free' || b.level !== f.level) continue;
+      const s = Math.sign(f.span), nx = -Math.sin(f.rest) * s, ny = Math.cos(f.rest) * s, rx = b.x - f.x, ry = b.y - f.y;
+      const t = (rx * Math.cos(f.rest) + ry * Math.sin(f.rest)) / f.len, gap = rx * nx + ry * ny - 0.024;
+      if (t > 0.12 && t < 1 && gap > -0.02 && gap < Math.max(0, -(b.vx * nx + b.vy * ny)) * 0.018 + 0.004 + Math.random() * 0.006) want[f.button] = true;
+    }
+    for (const id of ['L', 'R']) {
+      if (want[id] && hold[id] <= 0) hold[id] = 0.14 + Math.random() * 0.1;
+      if (hold[id] > 0) hold[id] -= dt;
+      const press = hold[id] > 0.02;
+      if (press !== game.phys.flippers.find((f) => f.button === id).pressed) flip(id, press);
+    }
+    if (game.state === 'playing' && game.phys.ballsInShooter() > 0 && !game.phys.balls.some((b) => b.auto)) {
+      if (!game.plunger.held) game.plungerDown(); else if (game.plunger.charge > 0.5 + Math.random() * 0.5) game.plungerUp();
+    }
+    if (Math.random() < 0.0004) game.nudge(0);
+  };
+  // first a guided tour through what is special about each table, on a single ball
+  const one = () => { for (const b of [...game.phys.balls]) game.phys.removeBall(b); game.multiball = false; game._pendingBalls = 0; const b = game.phys.addBall(240, 500); return b; };
+  game.ballSaveArmed = false; game.ballSaveUntil = 0;
+  if (table === 'riff') {
+    let b = one(); game.phys.placeBall(b, game.L.backstage.x, game.L.backstage.y, { mode: 'held' }); game._startSolo(b, 'backstage'); run(14, bot);
+    b = one(); game.phys.placeBall(b, 19, 292); game._dive(b, 'L'); run(9, (t) => { if (Math.abs((t % 0.5) - 0.25) > 0.24) flip('L', true); else flip('L', false); });
+    b = one(); game.phys.placeBall(b, 154, 600, { vy: 1.8 }); run(2, bot);
+    b = one(); game.phys.sendToRail(b, 'ramp', 1.2); run(4, bot);
+    game.locks = 2; game.lockLit = true; game.volume = 10; game.volumeProgress = 5; b = one(); game.phys.placeBall(b, 240, 560, { vy: 1.5 }); run(6, bot);
+  } else if (table === 'rotor') {
+    let b = one(); game.phys.placeBall(b, 150, 872, { mode: 'held', z: 60 }); game._startFlight(b); run(26, bot);
+    b = one(); game.multiball = false; game.phys.placeBall(b, 150, 872, { mode: 'held', z: 60 }); game._startFlight(b); game.flight.fuel = 1.5; run(6);
+    b = one(); game.kick.L = true; game.phys.placeBall(b, 19, 300, { vy: -0.3 }); run(5, bot);
+    b = one(); game.phys.placeBall(b, game.L.cuchi.x, game.L.cuchi.y); game.phys.setScoop('cuchi', true); run(26, bot);
+    b = one(); game.phys.placeBall(b, 236, 985); run(5, bot);
+    b = one(); game.missionReady = true; game.mission = null; game.phys.placeBall(b, game.L.helmet.x, game.L.helmet.y); run(4, bot);
+  } else {
+    let b = one(); game.waveIdx = 0; game.wave = null; game._startWave(); game.phys.placeBall(b, 60, 548); game.phys.setScoop('tank', true); run(5, bot);
+    b = one(); game.phys.placeBall(b, 60, 610, { vx: -1.5, vy: 0.2 }); run(2, bot);
+    game.charge = { L: 1, C: 1, R: 1 }; game._shields(); b = one(); game.phys.placeBall(b, 240, 130, { vy: -0.5 }); run(2, bot);
+    b = one(); game.waveIdx = 2; game.wave = null; game._startWave(); run(0.5); game.phys.placeBall(b, game.robot.x - 26, game.robot.y - 60, { vy: 1.6 }); run(4, bot);
+    b = one(); game.waveIdx = 4; game.wave = null; game._startWave(); game.shipHP = 1; game.phys.placeBall(b, 240, 690, { vy: 0.4 }); run(14, bot);
+    game.phys.gravityK = 1;
+  }
   while (games < 2 && performance.now() - t0 < BUDGET) {
     for (let k = 0; k < 2400; k++) {
       if (game.state === 'gameover') { games++; startGame(); }
       // slow software rendering: make sure the end of a game is reached within the time budget
-      if (!games && !forced && (frames >= 120 * 150 || performance.now() - t0 > BUDGET * 0.45) && game.state === 'playing') { forced = true; game.ball = 3; game.extraBalls = 0; game.extraBallLit = false; }
-      for (const f of game.phys.flippers) {
-        let want = false;
-        for (const b of game.phys.balls) {
-          if (b.mode !== 'free') continue;
-          const rx = (b.x - f.x) * (f.side === -1 ? 1 : -1);
-          if (rx < 0.012 || rx > 0.082) continue;
-          const gap = b.y - (f.y - rx * 0.577 + 0.025);
-          if (gap < Math.max(0, -b.vy) * 0.018 + 0.004 + Math.random() * 0.006 && gap > -0.03) want = true;
-        }
-        if (want && hold[f.id] <= 0) hold[f.id] = 0.14 + Math.random() * 0.1;
-        if (hold[f.id] > 0) hold[f.id] -= dt;
-        const press = hold[f.id] > 0.02;
-        if (press !== f.pressed) game.flipper(f.id, press);
-      }
-      if (game.state === 'playing' && game.phys.ballsInShooter() > 0 && !game.phys.balls.some((b) => b.auto)) {
-        if (!game.plunger.held) game.plungerDown(); else if (game.plunger.charge > 0.5 + Math.random() * 0.5) game.plungerUp();
-      }
-      if (Math.random() < 0.0004) game.nudge(0);
-      game.update(dt);
-      frames++;
-      if (frames % 40 === 0) renderer.frame(dt * 40, game);
+      if (!games && !forced && (frames >= 120 * 240 || performance.now() - t0 > BUDGET * 0.5) && game.state === 'playing') { forced = true; game.ball = 3; game.extraBalls = 0; game.extraBallLit = false; }
+      bot(); tick();
     }
     await new Promise((r) => setTimeout(r, 0));
   }
@@ -103,8 +125,11 @@ const res = await page.evaluate(async (BUDGET) => {
 }, BUDGET);
 console.log(`bot: ${res.games} games, ${res.simSeconds}s simulated`);
 console.log(Object.entries(res.seen).filter(([k]) => !['score', 'lamps', 'wall', 'post', 'flipperUp', 'flipperDown', 'flipperHit', 'spinTick', 'msg'].includes(k)).map(([k, v]) => `${k}:${v}`).join(' '));
-const must = TABLE === 'alien' ? ['bumper', 'sling', 'dropTarget', 'scoopEnter', 'robotBash', 'waveStart', 'drain', 'bonus', 'gameOver', 'standup'] : TABLE === 'rotor' ? ['bumper', 'sling', 'dropTarget', 'scoopEnter', 'rampDone', 'missionStart', 'lock', 'drain', 'bonus', 'gameOver'] : ['bumper', 'sling', 'dropTarget', 'skullEat', 'multiballStart', 'rampDone', 'drain', 'bonus', 'gameOver', 'extraBall', 'ballSaved', 'tunnel', 'kickback', 'standup'];
-if (TABLE !== 'rotor') must.push('deckEnter', 'deckExit');
+const must = {
+  riff: ['bumper', 'sling', 'dropTarget', 'skullEat', 'multiballStart', 'rampDone', 'tunnel', 'standup', 'soloStart', 'soloHit', 'soloEnd', 'surfStart', 'surfClap', 'surfEnd'],
+  rotor: ['dropTarget', 'scoopEnter', 'missionStart', 'splash', 'flightStart', 'rescue', 'flightDone', 'flightFail', 'dustoff', 'tunnelEnter', 'tunnelDrop', 'tunnelExit', 'multiballStart'],
+  alien: ['bumper', 'waveStart', 'invaderDown', 'tankLoad', 'tankFire', 'portal', 'shieldHit', 'shieldDown', 'robotBash', 'tractor', 'shipDown', 'counterStart', 'standup'],
+}[TABLE].concat('drain', 'bonus', 'gameOver');
 for (const k of must) check('event ' + k, !!res.seen[k]);
 await page.waitForTimeout(500);
 await browser.close();

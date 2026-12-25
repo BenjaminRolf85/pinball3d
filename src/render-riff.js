@@ -1,5 +1,6 @@
 // RIFFGEWITTER in the 3D scene: the guitar solo (two strings on the playfield, notes running down to
-// the flippers, strike rings that pulse with the beat). The crowd itself lives in render-extras.js.
+// the flippers, strike rings that pulse with the beat) and Roxy, the singer on her little show stage.
+// The crowd itself lives in render-extras.js.
 
 import * as THREE from 'three';
 import { cssColor } from './playfieldArt.js';
@@ -62,5 +63,57 @@ export function frameRiff(R, X, dt, game) {
       n++;
     }
     S.notes.count = S.caps.count = n; S.notes.instanceMatrix.needsUpdate = S.caps.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/**
+ * Roxy: sways to the beat, follows the ball with her eyes, throws her head back when she laughs. When the
+ * ball rushes through under the grate, the gust lifts her dress; it swings on a spring and settles again.
+ * a = laughter 0..1, sh = the shaking that goes with it.
+ */
+export function frameRoxy(R, r, dt, a, sh, game) {
+  const t = R.time, calm = R.reduced ? 0.4 : 1;
+  const started = r.shriek > 0 && !r.gust;
+  r.gust = r.shriek > 0;
+  r.shriek = Math.max(0, r.shriek - dt);
+  const p = r.shriek > 0 ? r.shriekLen - r.shriek : 99;
+  const s = r.shriek > 0 ? Math.min(1, p * 9, r.shriek * 1.8) : 0; // the gust
+  // skirt on a damped spring
+  const want = s * (0.9 + 0.09 * Math.sin(t * 21) + 0.05 * Math.sin(t * 33)) + 0.05 + 0.035 * Math.sin(t * 1.4) + R.beatPulse * 0.05;
+  r.sv = (r.sv || 0) + ((want - (r.sx || 0)) * 150 - (r.sv || 0) * 13) * Math.min(dt, 0.03);
+  r.sx = (r.sx || 0) + r.sv * Math.min(dt, 0.03);
+  for (const m of r.morphs) m.morphTargetInfluences[0] = Math.max(-0.04, Math.min(1.02, r.sx));
+  if (r.skirt) { r.skirt.rotation.z = r.skirt0.z + Math.sin(t * 1.15) * 0.02 + Math.sin(t * 17) * 0.035 * s; r.skirt.rotation.x = r.skirt0.x + Math.sin(t * 13) * 0.03 * s; }
+  // she keeps an eye on the ball
+  let b = null;
+  for (const q of game.phys.balls) if (q.mode === 'free' && !q.inShooter && (!b || q.y > b.y)) b = q;
+  const X = R.L.roxy.x * MM, Y = R.L.roxy.y * MM;
+  const look = b ? Math.max(-0.75, Math.min(0.75, Math.atan2(b.x - X, Math.max(0.05, Y - b.y + 0.12)))) : 0.3 * Math.sin(t * 0.45);
+  r.look = (r.look || 0) + (look - (r.look || 0)) * Math.min(1, dt * 3);
+  const beat = R.beatPulse, sway = Math.sin(t * 1.15);
+  r.root.position.y = r.rootP.y + (p < 0.3 ? Math.sin((p / 0.3) * Math.PI) * 0.005 : 0) * calm;
+  r.root.rotation.y = r.root0.y + 0.05 * sway + 0.10 * r.look + (p < 1.4 ? Math.sin(p * 7) * 0.13 * s * calm : 0);
+  if (r.torso) {
+    r.torso.rotation.z = r.torso0.z + 0.028 * sway + Math.sin(t * 2.3) * 0.008 + sh * 0.012;
+    r.torso.rotation.x = r.torso0.x + 0.10 * s - 0.09 * a + sh * 0.018 + beat * 0.02;
+    r.torso.rotation.y = r.torso0.y + 0.10 * r.look;
+  }
+  if (r.head) {
+    r.head.rotation.y = r.head0.y + 0.55 * r.look;
+    r.head.rotation.x = r.head0.x - 0.20 * a + 0.10 * s + beat * 0.05 + sh * 0.02;
+    r.head.rotation.z = r.head0.z - 0.03 * sway + 0.06 * a;
+  }
+  if (r.arm) r.arm.rotation.z = r.arm0.z + Math.sin(t * 1.3) * 0.03 - 0.12 * a * Math.abs(Math.sin(t * 7)) - 0.10 * s;
+  // the stage: warm grate, chase bulbs, sign, and glitter blown out of the grate
+  R.glow('roxystage_grate_glow', 0.22 + 0.34 * s + 0.03 * Math.sin(t * 3)); R.glow('roxystage_bulbs_glow', 0.45 + 0.35 * beat + 0.35 * s * (Math.sin(t * 22) > 0 ? 1 : 0)); R.glow('roxystage_name_glow', 0.9 + 0.4 * beat + (Math.random() > 0.99 ? -0.5 : 0));
+  if (started) r.puff = 0.55;
+  if (r.puff > 0) {
+    r.puff -= dt;
+    const gold = r.gold || (r.gold = new THREE.Color(1.0, 0.78, 0.42)), v = r.pv || (r.pv = new THREE.Vector3()), u = r.pu || (r.pu = new THREE.Vector3());
+    for (let k = 0; k < (R.quality === 'high' ? 3 : 1); k++) {
+      R.w(X + (Math.random() - 0.5) * 0.04, Y + (Math.random() - 0.5) * 0.026, 0.040, v);
+      u.set((v.x - (X - 0.26)) * 5 + (Math.random() - 0.5) * 0.1, 0.55 + Math.random() * 0.45, (Math.random() - 0.5) * 0.12);
+      R.emit(2, v, u, 0.7 + Math.random() * 0.5, 0.003, gold);
+    }
   }
 }

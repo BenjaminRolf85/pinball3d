@@ -53,8 +53,8 @@ export function buildRotorLayout() {
   const helmet = { x: 240, y: 612 };
   L.helmet = helmet;
   L.standups = [
-    { x: 262, y: 560, a: -37 },
-    { x: 292, y: 588, a: -37 },
+    { x: 255, y: 562, a: -37 }, // one flush bank: no notch a ball could sit in
+    { x: 275.6, y: 546.4, a: -37 },
   ].map((t, i) => {
     const u = [Math.cos(rad(t.a)), Math.sin(rad(t.a))];
     const n = [-u[1], u[0]];
@@ -94,10 +94,10 @@ export function buildRotorLayout() {
   L.cuchi = faceScoop([396, 474], L.islands.find((i) => i.id === 'right').pts[1], false);
 
   // ------------------------------------------------------------ five star drop targets across the centre, the tunnel to the upper level behind them
-  // set like a shallow roof, so a ball coming down from the river rolls off to either side
+  // the bank falls 8 degrees to the right, so a ball landing on top of it rolls off towards the rapids
   L.dropTargets = [0, 1, 2, 3, 4].map((i) => {
-    const a = rad([10, 8, 5, -8, -10][i]), x = 196 + i * 22;
-    return { id: i, letter: '*', x, y: r1(716 - Math.abs(i - 2) * 3.2), ux: Math.cos(a), uy: Math.sin(a), nx: Math.sin(a), ny: -Math.cos(a), w: 20.5, r: 3, angle: a };
+    const a = rad(-8), k = i - 2;
+    return { id: i, letter: '*', x: r1(240 + k * 21.8), y: r1(712 - k * 3.06), ux: Math.cos(a), uy: Math.sin(a), nx: Math.sin(a), ny: -Math.cos(a), w: 20.5, r: 3, angle: a };
   });
   L.tunnelArch = { x: 240, y: 748 };
 
