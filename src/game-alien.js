@@ -36,7 +36,7 @@ export class GameAlien extends Game {
     this.tankReadyAt = 0;
     this.aim = null;
     this.robot = null;
-    this.charge = { L: 2, C: 3, R: 2 };
+    this.charge = { L: 2, C: 2, R: 2 };
     Object.assign(this.stats, { waves: 0, shipHits: 0, robots: 0, invaders: 0 });
     if (this.phys) { this.phys.movers.length = 0; this.phys.gravityK = 1; this.phys.setScoop('beam', false); }
   }
@@ -55,7 +55,7 @@ export class GameAlien extends Game {
     super._startBall();
     this.ballSaveArmed = false; // the city's barriers do that job here
     // the city gets a little time to recharge between two balls
-    for (const k of 'LCR') this.charge[k] = Math.max(this.charge[k], k === 'C' ? 3 : 2);
+    for (const k of 'LCR') this.charge[k] = Math.max(this.charge[k], 2);
     this.phys.setScoop('tank', true);
     this._shields();
     // the march stops while the next ball is on its way
@@ -109,12 +109,17 @@ export class GameAlien extends Game {
     }
     this.waveIdx = (w.idx + 1) % WAVES.length;
     this.bonusX = Math.max(this.bonusX, Math.min(5, 1 + this.waveIdx));
-    this._recharge(1);
+    if (!this.multiball) this._recharge();
     this.waveAt = this.time + next;
     this._lamps();
   }
 
-  _recharge(n) { for (const k of 'LCR') this.charge[k] = Math.min(MAX_CHARGE, this.charge[k] + n); this._shields(); this.fx('recharge'); }
+  /** One more charge for the weakest barrier. */
+  _recharge() {
+    const k = [...'CLR'].sort((a, b) => this.charge[a] - this.charge[b])[0];
+    this.charge[k] = Math.min(MAX_CHARGE, this.charge[k] + 1);
+    this._shields(); this.fx('recharge', { id: k });
+  }
 
   _march(dt) {
     const w = this.wave, F = this.L.alien.field;
@@ -299,7 +304,8 @@ export class GameAlien extends Game {
     if (this.multiball) return;
     this.multiball = true; this.counter = true;
     this.stats.multiballs++;
-    this._recharge(3);
+    for (const k of 'LCR') this.charge[k] = Math.max(2, this.charge[k]);
+    this._shields();
     this.fx('counterStart');
     this.fx('multiballStart', { kind: 'counter' });
     this.fx('music', { state: 'multiball' });
@@ -398,7 +404,7 @@ export class GameAlien extends Game {
     this.fx('standup', { ...e, points: this.add(3000, e) });
     if (this.cells.every(Boolean)) {
       this.cells = [false, false, false];
-      this._recharge(1);
+      if (!this.multiball) this._recharge();
       this.add(20000, e);
       this.fx('laserReady');
       this.msg('recharge', null, { dur: 2, pri: 4, anim: 'flash' });

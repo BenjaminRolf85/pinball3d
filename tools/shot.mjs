@@ -40,9 +40,11 @@ const play = async (page, sec = 3.5, setup = '') => {
   }, setup);
   await page.waitForTimeout(sec * 1000);
 };
-// a second ball on the upper playfield, and a free camera
-const DECK = "const D = rg.game.L.deck; const b = rg.game.phys.addBall(D.entry.x + 30, D.entry.y, 0, 0); b.level = 2; b.show = true; rg.game.flipper('L', true); rg.renderer.discoParty(20); rg.renderer.camMix = 1;";
+// a free camera
 const cam = async (p, pos, tgt) => { await p.evaluate(([a, b]) => { const r = window.__rg.renderer; r.camPlay = { pos: r.camPlay.pos.clone().set(...a), tgt: r.camPlay.tgt.clone().set(...b) }; r.camMix = 1; }, [pos, tgt]); await p.waitForTimeout(900); };
+const SOLO = "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;const q=g.L.backstage;g.phys.placeBall(b,q.x,q.y,{mode:'held'});b.show=false;b.inShooter=false;g._startSolo(b,'backstage');";
+const FLIGHT = "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;b.inShooter=false;g.phys.placeBall(b,150,872,{mode:'held',z:60});g._startFlight(b);";
+const WAVE = (n) => `const g=rg.game;rg.renderer.camMix=1;g.waveIdx=${n};g.wave=null;g._startWave();`;
 const S = {
   'desk-start': () => run('desk-start', desk, async () => {}),
   'phone-start': () => run('phone-start', phone, async () => {}),
@@ -102,8 +104,22 @@ const S = {
   'phone-credits-low': () => run('phone-credits-low', phone, async (p) => { await p.evaluate(() => { window.__rg.store.data.credits = 3; window.__rg.show('start'); document.getElementById('lang-de').click(); }); await p.waitForTimeout(500); }),
   'phone-imprint': () => run('phone-imprint', phone, async (p) => { await p.evaluate(() => { document.getElementById('lang-de').click(); document.getElementById('btn-imprint').click(); }); await p.waitForTimeout(2500); }),
   'phone-brand': () => run('phone-brand', phone, async (p) => { await p.evaluate(() => { document.getElementById('lang-de').click(); const pl = document.querySelector('#screen-start .plate'); pl.scrollTop = 9999; }); await p.waitForTimeout(1500); }),
-  'riff-deck': () => run('riff-deck', desk, (p) => play(p, 0.5, DECK).then(() => cam(p, [0.0, 0.42, 0.06], [0.0, 0.05, -0.3]))),
-  'alien-deck': () => run('alien-deck', desk, (p) => play(p, 0.5, DECK).then(() => cam(p, [0.05, 0.46, 0.02], [0.0, 0.08, -0.36])), 'alien'),
+  // ---- the signature mechanic of every table
+  'riff-solo': () => run('riff-solo', desk, (p) => play(p, 4.2, SOLO)),
+  'phone-riff-solo': () => run('phone-riff-solo', phone, (p) => play(p, 4.2, SOLO)),
+  'riff-surf': () => run('riff-surf', desk, (p) => play(p, 1.5, "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;g.phys.placeBall(b,19,292);b.inShooter=false;g._dive(b,'L');g.surf.s=0.24;").then(() => cam(p, [-0.16, 0.34, 0.36], [-0.2, 0.06, 0.0]))),
+  'rotor-flight': () => run('rotor-flight', desk, (p) => play(p, 3.4, FLIGHT), 'rotor'),
+  'phone-rotor-flight': () => run('phone-rotor-flight', phone, (p) => play(p, 3.4, FLIGHT), 'rotor'),
+  'rotor-river': () => run('rotor-river', desk, (p) => play(p, 2, '').then(() => cam(p, [0.04, 0.42, 0.02], [0.0, 0.0, -0.33])), 'rotor'),
+  'rotor-low': () => run('rotor-low', desk, (p) => play(p, 1, "rg.game.flipper('L',true);").then(() => cam(p, [0.0, 0.5, 0.66], [0.0, 0.0, 0.2])), 'rotor'),
+  'rotor-winch': () => run('rotor-winch', desk, (p) => play(p, 1.1, "const g=rg.game,b=g.phys.balls[0];rg.renderer.camMix=1;g.phys.placeBall(b,19,292);b.inShooter=false;g._dustoff(b,'L');"), 'rotor'),
+  'alien-w1': () => run('alien-w1', desk, (p) => play(p, 2.6, WAVE(0)), 'alien'),
+  'phone-alien-w2': () => run('phone-alien-w2', phone, (p) => play(p, 2.6, WAVE(1)), 'alien'),
+  'alien-w3': () => run('alien-w3', desk, (p) => play(p, 3.5, WAVE(2)), 'alien'),
+  'alien-w4': () => run('alien-w4', desk, (p) => play(p, 2.6, WAVE(3)).then(() => cam(p, [0.0, 0.5, 0.35], [0.0, 0.0, -0.18])), 'alien'),
+  'alien-w5': () => run('alien-w5', desk, (p) => play(p, 3, WAVE(4)), 'alien'),
+  'alien-aim': () => run('alien-aim', desk, (p) => play(p, 2.4, WAVE(1) + "const b=rg.game.phys.balls[0];rg.game.phys.placeBall(b,60,545);b.inShooter=false;"), 'alien'),
+  'alien-low': () => run('alien-low', desk, (p) => play(p, 1.5, WAVE(0)).then(() => cam(p, [0.0, 0.5, 0.66], [0.0, 0.0, 0.2])), 'alien'),
   'phone-riff': () => run('phone-riff', phone, (p) => play(p, 2, 'rg.renderer.camMix = 1;')),
   'phone-finds': () => run('phone-finds', phone, async (p) => { await p.evaluate(() => { const r = window.__rg; r.store.data.finds = { riff: ['roof', 'duet'] }; document.getElementById('lang-de').click(); document.getElementById('btn-finds').click(); }); await p.waitForTimeout(1500); }),
   'desk-back': () => run('desk-back', desk, async (p) => { await p.evaluate(() => { const r = window.__rg.renderer; window.__rg.startGame(); r.camPlay.pos.set(0, 0.5, 0.1); r.camPlay.tgt.set(0, 0.18, -0.56); r.camMix = 1; }); await p.waitForTimeout(2500); }),

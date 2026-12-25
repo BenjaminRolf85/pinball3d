@@ -211,8 +211,13 @@ export class GameRotor extends Game {
         this.fx('flak', { x: k.x * MM, y: k.y * MM, hit });
       }
       if (f.got === 3) { f.phase = 'home'; f.flak.length = 0; this.fx('flightHome'); }
-      else if (f.fuel <= 0) { f.phase = 'drop'; f.flak.length = 0; }
-    } else if (f.phase === 'home' || f.phase === 'up') { tx = home.x; ty = home.y; if (f.phase === 'up') { tx = f.x; ty = f.y; } }
+      else if (f.fuel <= 0) {
+        // never drop the ball into a building: the pilot makes it to the nearest landing zone
+        f.phase = 'drop'; f.flak.length = 0;
+        f.spot = this.L.rotor.zones.map((z) => ({ x: z[0], y: z[1], d: Math.hypot(z[0] - f.x, z[1] - f.y) })).sort((p, q) => p.d - q.d)[0];
+        this.fx('fuelOut');
+      }
+    } else if (f.phase === 'home') { tx = home.x; ty = home.y; }
     if (f.phase === 'home') {
       const d = Math.hypot(tx - f.x, ty - f.y), v = Math.min(260, d * 3 + 20) * dt;
       if (d > 4) { f.vx = ((tx - f.x) / d) * 200; f.x += ((tx - f.x) / d) * v; f.y += ((ty - f.y) / d) * v; } else { f.vx = 0; tz = this.L.rotor.padZ; if (f.z < tz + 3) return this._flightEnd(true); }
@@ -222,7 +227,10 @@ export class GameRotor extends Game {
     // the ball swings on the hook below
     f.swing = (f.swing || 0) + ((-f.vx * 0.09) - (f.swing || 0)) * Math.min(1, dt * 3);
     b.mode = 'held'; b.x = (f.x + f.swing) * MM; b.y = f.y * MM; b.z = Math.max(0, f.z - 46) * MM;
-    if (f.phase === 'drop') this._flightEnd(false);
+    if (f.phase === 'drop') {
+      const S = f.spot, d = Math.hypot(S.x - f.x, S.y - f.y), v = Math.min(d, 230 * dt);
+      if (d > 1) { f.vx = ((S.x - f.x) / d) * 200; f.x += ((S.x - f.x) / d) * v; f.y += ((S.y - f.y) / d) * v; } else if (Math.abs(f.swing) < 6) this._flightEnd(false); else f.vx = 0;
+    }
   }
 
   _flightEnd(ok) {
@@ -242,9 +250,8 @@ export class GameRotor extends Game {
       // out of fuel: the hook opens and the ball falls where the helicopter is
       this.fx('flightFail', { got: f.got });
       this.msg('flightFail', { n: f.got }, { dur: 2, pri: 4 });
-      this.after(0, () => { b.show = false; });
-      this.phys.placeBall(b, f.x, f.y, { vx: f.vx * MM, vy: -0.1 });
-      b.z = 0;
+      const z = b.z / MM;
+      this.phys.placeBall(b, b.x / MM, f.y, { vx: 0, vy: 0, z, show: false }); // it falls and bounces
     }
     this._lamps();
   }
@@ -371,6 +378,8 @@ export class GameRotor extends Game {
     super.update(dt);
     this._sail(dt);
     this._hoist(dt);
+    // closing time in the tunnel: its flippers go dead and the ball drops into the exit
+    if (this.tunnelUntil && this.time > this.tunnelUntil) { this.tunnelUntil = 0; this.phys.setDead(['T', 'V'], true); this.fx('tunnelClose'); }
     if (this.state === 'playing') this._fly(dt);
     if (this.insane && this.state === 'playing') this.scoreX = 2;
     const m = this.mission;
@@ -524,12 +533,15 @@ export class GameRotor extends Game {
         this.after(1.0, () => {
           if (!this.phys.balls.includes(ball)) return;
           const T = this.L.tunnelEntry;
-          this.phys.placeBall(ball, T.x, T.y, { level: 0, vx: 0.15, vy: -0.2 });
+          this.phys.placeBall(ball, T.x, T.y, { level: 0, vx: -0.05 + this.rng() * 0.1, vy: -0.1 });
+          this.phys.setDead(['T', 'V'], false);
+          this.tunnelUntil = this.time + 20;
           this.fx('tunnelDrop', { ball });
         });
         break;
       }
       case 'tunnelExit': {
+        this.tunnelUntil = 0;
         const done = this.tunnelHits.filter(Boolean).length;
         this.fx('tunnelExit', { ball, hits: done });
         this.after(0.9, () => {
@@ -574,6 +586,7 @@ export class GameRotor extends Game {
     const pts = this.add(5000, e);
     this.fx('tunnelTarget', { i, points: pts });
     if (this.tunnelHits.every(Boolean)) {
+      this.tunnelUntil = Math.min(this.tunnelUntil, this.time + 1.2);
       this.tunnelsDone++; this.stats.tunnels++;
       const p2 = this.add(50000 * Math.min(3, this.tunnelsDone));
       this.fx('tunnelDone', { points: p2 });
