@@ -17,7 +17,7 @@ fs.writeFileSync(path.join(tmp, 'entry.js'), "import { XRDevice, metaQuest3 } fr
 await build({ entryPoints: [path.join(tmp, 'entry.js')], bundle: true, format: 'iife', outfile: path.join(tmp, 'iwer.js'), nodePaths: [path.resolve('node_modules')], logLevel: 'error' });
 const iwer = fs.readFileSync(path.join(tmp, 'iwer.js'), 'utf8');
 
-const port = 8131;
+const port = +(process.env.XR_PORT || 8131);
 const srv = spawn('node', ['tools/serve.mjs'], { env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 500));
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });

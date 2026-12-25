@@ -48,6 +48,14 @@ export function buildRiffLayout() {
   // the original orbit arrows sit inside the new chase rows
   L.lights = L.lights.filter((l) => l.id !== 'orbLArrow' && l.id !== 'orbRArrow');
 
+  // ------------------------------------------------------------ stage diving: the fans on the side rails pass the ball on over their heads
+  L.surf = {
+    L: [[19, 292, 0], [2, 312, 34], [-13, 350, 62], [-13, 480, 66], [-13, 620, 66], [-13, 760, 66], [-10, 880, 70], [40, 985, 84], [150, 1028, 88], [229, 1008, 52], [229, 1000, 0]],
+    R: [[461, 292, 0], [500, 314, 40], [533, 350, 62], [533, 480, 66], [533, 620, 66], [533, 760, 66], [530, 880, 70], [492, 980, 84], [400, 1028, 88], [321, 1008, 52], [321, 1000, 0]],
+  };
+  // the guitar solo: notes run down two strings to the flippers
+  L.solo = { L: [[214, 552], [172, 182]], R: [[266, 552], [308, 182]] };
+
   // decoration anchors for Blender
   L.decor = { ...L.decor, truss: { x: 260, y: 1010, span: 470, height: 150 } };
   void r1;

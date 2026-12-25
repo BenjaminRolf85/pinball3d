@@ -1,13 +1,11 @@
-// ROTORSTURM — its own table layout (Vietnam 1968). Millimetres, origin bottom-left, +y up-table.
-// The lower third (flippers, slings, in/outlanes, shooter lane, arch and orbits) is the proven
-// geometry of the first table; everything above it is new:
-//   - helipad (level 2, +60 mm) upper left with the helicopter and a physical 3-ball lock,
-//     reached by the "Hueyeinsatz" wire ramp that spirals around it
-//   - supply ramp on the right with an M16 diverter at its apex (returns to either inlane)
-//   - Khe Sanh base scoop in the right island, village scoop upper right, sunken helmet saucer
-//   - Cu Chi tunnel entrance in the right orbit, leading into a tunnel under glass (level 0)
-//     with its own mini flipper
-//   - third flipper on the right orbit wall, star pop bumpers, E-V-A-C drops, radio standups
+// ROTORSTURM — rescue flights over the jungle (Vietnam 1968). Millimetres, origin bottom-left, +y up-table.
+// A tactical table. What sets it apart from the other two:
+//   - no slingshots, no pop bumpers, no top lanes: four flippers at the bottom (a second pair where
+//     other tables kick the ball around), so shots are caught and aimed
+//   - a river winds through the upper jungle and carries the ball along; two supply boats drift on it
+//   - the helicopter on the pad is flown by the player: ball on the hook, soldiers to pick up
+//   - helipad (level 2) upper left, supply ramp with the M16 diverter, Khe Sanh base, village,
+//     sunken helmet, and the Cu Chi tunnel under glass (level 0) with its own pair of mini flippers
 
 import { buildLayout } from './layout.js';
 
@@ -19,7 +17,10 @@ export const ROTOR = {
   padPoly: [[50, 835], [195, 835], [195, 955], [150, 990], [85, 975], [50, 930]],
   lockSlots: [[150, 872], [125, 870], [100, 868]],
   heli: { x: 130, y: 918 },
-  tunnel: { x0: 182, x1: 298, y0: 300, y1: 420, z: -36 },
+  tunnel: { x0: 166, x1: 314, y0: 298, y1: 424, z: -36 },
+  // landing zones: three of them call for help on every flight
+  zones: [[118, 700], [316, 500], [300, 650], [300, 920], [120, 440], [196, 792]],
+  flight: { x0: 60, x1: 420, y0: 440, y1: 930, z: 128 },
 };
 
 export function buildRotorLayout() {
@@ -35,19 +36,25 @@ export function buildRotorLayout() {
   // the first table's feeder guide toward the pin-up would point into the new ramp mouth
   L.walls = L.walls.filter((w) => !(w.pts[0][0] === 82 && w.pts[0][1] === 675));
 
-  // ------------------------------------------------------------ pop bumpers (stars) moved right of the helipad
-  L.bumpers = [
-    { id: 0, x: 225, y: 858, r: 26 },
-    { id: 1, x: 318, y: 866, r: 26 },
-    { id: 2, x: 272, y: 796, r: 26 },
-  ];
+  // ------------------------------------------------------------ no pops, slings or lanes on this table
+  L.bumpers = [];
+  L.slings = [];
+  L.walls = L.walls.filter((w) => w.kind !== 'guide');
+  L.sensors = L.sensors.filter((q) => !q.id.startsWith('lane'));
+  // second flipper pair above the first, sandbag posts behind their pivots
+  for (const [id, x, side] of [['A', 86, -1], ['B', 394, 1]]) {
+    L.flippers.push({ id, button: side < 0 ? 'L' : 'R', side, x, y: 312, len: 64, rBase: 10, rTip: 6.5, rest: side < 0 ? rad(-34) : rad(214), up: side < 0 ? rad(24) : rad(156) });
+    L.posts.push({ x: x + side * -2, y: 336, r: 9, e: 0.45 });
+  }
+  // the river: springs below the arch, winds past the pad and leaves over the rapids right of the star bank
+  L.flows = [{ id: 'river', w: 62, v: 0.5, k: 3.4, pts: [[250, 1012], [222, 958], [226, 900], [276, 856], [328, 820], [334, 772], [318, 716]] }];
 
   // ------------------------------------------------------------ helmet saucer + two radio standups
   const helmet = { x: 240, y: 612 };
   L.helmet = helmet;
   L.standups = [
-    { x: 262, y: 560, a: -37 },
-    { x: 281, y: 585, a: -37 },
+    { x: 249, y: 562, a: -37 }, // one flush bank: no notch a ball could sit in
+    { x: 269.6, y: 546.4, a: -37 },
   ].map((t, i) => {
     const u = [Math.cos(rad(t.a)), Math.sin(rad(t.a))];
     const n = [-u[1], u[0]];
@@ -58,22 +65,19 @@ export function buildRotorLayout() {
 
   // ------------------------------------------------------------ Hueyeinsatz ramp entrance (left, aimed by the right flipper)
   const hDir = [-0.2588, 0.9659];
-  const hMouth = [176, 652];
+  const hMouth = [181.8, 653.6]; // 62 mm wide, see layout.js
   const hPerp = [hDir[1], -hDir[0]];
-  const hL0 = [hMouth[0] - hPerp[0] * 25, hMouth[1] - hPerp[1] * 25];
-  const hR0 = [hMouth[0] + hPerp[0] * 25, hMouth[1] + hPerp[1] * 25];
+  const hL0 = [hMouth[0] - hPerp[0] * 31, hMouth[1] - hPerp[1] * 31];
+  const hR0 = [hMouth[0] + hPerp[0] * 31, hMouth[1] + hPerp[1] * 31];
   const hL1 = [hL0[0] + hDir[0] * 62, hL0[1] + hDir[1] * 62];
   const hR1 = [hR0[0] + hDir[0] * 62, hR0[1] + hDir[1] * 62];
   L.walls.push({ pts: [hL0, hL1, hR1, hR0].map((p) => [r1(p[0]), r1(p[1])]), r: 2, e: 0.42, kind: 'wall', h: 22 });
   L.posts.push({ x: r1(hL0[0]), y: r1(hL0[1]), r: 4.5, e: 0.7 }, { x: r1(hR0[0]), y: r1(hR0[1]), r: 4.5, e: 0.7 });
-  L.hueyMouth = { mouth: hMouth, dir: hDir, halfW: 25 };
+  L.hueyMouth = { mouth: hMouth, dir: hDir, halfW: 31 };
 
   // ------------------------------------------------------------ village scoop pocket (upper right, between pops and orbit wall)
   L.walls.push({ pts: [[344, 860], [344, 975], [390, 962]], r: 2, e: 0.35, kind: 'wall', h: 24 });
   L.village = { x: 379, y: 896 };
-
-  // ------------------------------------------------------------ third flipper on the right orbit wall
-  L.flippers.push({ id: 'U', button: 'R', side: 1, x: 402, y: 708, len: 62, rBase: 10, rTip: 6.5, rest: rad(200), up: rad(162) });
 
   // ------------------------------------------------------------ scoops set into the island faces
   // left island: US base Khe Sanh (where the first table had its drop targets)
@@ -90,26 +94,27 @@ export function buildRotorLayout() {
   L.cuchi = faceScoop([396, 474], L.islands.find((i) => i.id === 'right').pts[1], false);
 
   // ------------------------------------------------------------ five star drop targets across the centre, the tunnel to the upper level behind them
-  L.dropTargets = [0, 1, 2, 3, 4].map((i) => ({
-    id: i, letter: '*', x: 196 + i * 22, y: 712, ux: 1, uy: 0, nx: 0, ny: -1, w: 20.5, r: 3, angle: 0,
-  }));
-  L.tunnelArch = { x: 240, y: 744 };
+  // the bank falls 8 degrees to the right, so a ball landing on top of it rolls off towards the rapids
+  L.dropTargets = [0, 1, 2, 3, 4].map((i) => {
+    const a = rad(-8), k = i - 2;
+    return { id: i, letter: '*', x: r1(250 + k * 21.8), y: r1(712 - k * 3.06), ux: Math.cos(a), uy: Math.sin(a), nx: Math.sin(a), ny: -Math.cos(a), w: 20.5, r: 3, angle: a };
+  });
+  L.tunnelArch = { x: 250, y: 748 };
 
   // ------------------------------------------------------------ tunnel under glass (level 0)
   const T = ROTOR.tunnel;
+  const lv0 = { r: 2, e: 0.4, kind: 'tunnel', h: 30, level: 0 };
   L.walls.push(
-    { pts: [[T.x0, T.y0 + 30], [T.x0, T.y1], [T.x1, T.y1], [T.x1, T.y0 + 12]], r: 2, e: 0.4, kind: 'tunnel', h: 30, level: 0 },
-    // floor: slopes from the mini flipper down to the exit hole
-    { pts: [[T.x0, T.y0 + 30], [T.x0 + 8, T.y0 + 22]], r: 2, e: 0.3, kind: 'tunnel', h: 30, level: 0 },
-    { pts: [[T.x0 + 52, T.y0 + 8], [T.x1 - 26, T.y0], [T.x1, T.y0 + 12]], r: 2, e: 0.3, kind: 'tunnel', h: 30, level: 0 },
-    // a timber prop in the middle of the chamber
-    { pts: [[240, 372], [252, 360]], r: 4, e: 0.5, kind: 'tunnel', h: 30, level: 0 },
+    { ...lv0, pts: [[T.x0 + 8, T.y0 + 38], [T.x0, T.y0 + 46], [T.x0, T.y1], [T.x1, T.y1], [T.x1, T.y0 + 46], [T.x1 - 8, T.y0 + 38]] },
+    { ...lv0, pts: [[T.x0 + 34, T.y0], [T.x1 - 34, T.y0]] },
   );
-  L.flippers.push({ id: 'T', button: 'L', side: -1, level: 0, x: T.x0 + 10, y: T.y0 + 22, len: 44, rBase: 7.5, rTip: 5, rest: rad(-22), up: rad(26) });
+  for (const [id, x, side] of [['T', T.x0 + 15, -1], ['V', T.x1 - 15, 1]]) {
+    L.flippers.push({ id, button: side < 0 ? 'L' : 'R', side, level: 0, x, y: T.y0 + 33, len: 42, rBase: 7.5, rTip: 5, rest: side < 0 ? rad(-26) : rad(206), up: side < 0 ? rad(28) : rad(152) });
+  }
   L.standups.push(
-    ...[206, 240, 274].map((x, i) => ({ id: 10 + i, level: 0, x, y: T.y1 - 16, ux: 1, uy: 0, nx: 0, ny: -1, w: 22, r: 3, angle: 0 })),
+    ...[198, 240, 282].map((x, i) => ({ id: 10 + i, level: 0, x, y: T.y1 - 14, ux: 1, uy: 0, nx: 0, ny: -1, w: 26, r: 3, angle: 0 })),
   );
-  L.tunnelEntry = { x: 224, y: 384 };
+  L.tunnelEntry = { x: 190, y: 388 };
 
   // ------------------------------------------------------------ scoops (held → the rules decide what happens)
   L.scoops = [
@@ -118,7 +123,9 @@ export function buildRotorLayout() {
     { id: 'village', x: L.village.x, y: L.village.y, r: 13, minVy: -0.3 },
     { id: 'cuchi', x: L.cuchi.x, y: L.cuchi.y, r: 12, enabled: false },
     { id: 'arch', x: L.tunnelArch.x, y: L.tunnelArch.y, r: 16, minVy: 0.1 },
-    { id: 'tunnelExit', level: 0, x: 272, y: 316, r: 12 },
+    // a ball that comes to rest on top of the bank, in the gap of a fallen star, is picked up by the winch
+    ...[212, 231, 250, 269, 288].map((x) => ({ id: 'arch', x, y: 725, r: 13, maxV: 0.06 })),
+    { id: 'tunnelExit', level: 0, x: 240, y: T.y0 + 14, r: 24 },
   ];
   L.ejects = {
     helmet: { x: 236, y: 596, vx: -0.25, vy: -1.05 },
@@ -127,13 +134,13 @@ export function buildRotorLayout() {
   };
 
   // ------------------------------------------------------------ rails (x, y, z in mm; z = height of the ball above its resting height)
-  const supplyMouth = [350, 555];
+  const supplyMouth = [344.3, 556.9];
   const supplyDir = [0.309, 0.951];
   L.rails = [
     {
       id: 'supply', hold: true,
-      entry: { x: r1(supplyMouth[0] + supplyDir[0] * 26), y: r1(supplyMouth[1] + supplyDir[1] * 26), r: 15, dir: supplyDir },
-      path: [[350, 555, 0], [358, 581, 3], [372, 624, 20], [395, 700, 40], [422, 775, 55], [440, 850, 64], [442, 915, 70]],
+      entry: { x: r1(supplyMouth[0] + supplyDir[0] * 26), y: r1(supplyMouth[1] + supplyDir[1] * 26), r: 20, dir: supplyDir },
+      path: [[344.3, 556.9, 0], [352.5, 582, 3], [369, 624, 20], [395, 700, 40], [422, 775, 55], [440, 850, 64], [442, 915, 70]],
     },
     {
       id: 'retR', exit: { x: 421, y: 366, vx: 0 },
@@ -145,8 +152,8 @@ export function buildRotorLayout() {
     },
     {
       id: 'huey', hold: true,
-      entry: { x: r1(hMouth[0] + hDir[0] * 24), y: r1(hMouth[1] + hDir[1] * 24), r: 15, dir: hDir },
-      path: [[176, 652, 0], [168, 690, 6], [153, 740, 22], [130, 790, 38], [100, 832, 52], [78, 872, 60], [74, 915, 63], [96, 950, 64], [138, 962, 64], [172, 940, 63], [180, 905, 62], [166, 880, 61]],
+      entry: { x: r1(hMouth[0] + hDir[0] * 24), y: r1(hMouth[1] + hDir[1] * 24), r: 20, dir: hDir },
+      path: [[181.8, 653.6, 0], [172, 690, 6], [153, 740, 22], [130, 790, 38], [100, 832, 52], [78, 872, 60], [74, 915, 63], [96, 950, 64], [138, 962, 64], [172, 940, 63], [180, 905, 62], [166, 880, 61]],
     },
     {
       id: 'padReturn', exit: { x: 62, y: 360, vx: 0 },
@@ -160,19 +167,20 @@ export function buildRotorLayout() {
   L.spinners = [L.spinner, { x: 429, y: 600, w: 34 }];
 
   // ------------------------------------------------------------ lamps: rebuild the insert set for this table
-  const keep = new Set(['shootAgain', 'laneA', 'laneM', 'laneP', 'inL', 'inR', 'outL', 'outR', 'eleven0', 'eleven1']);
+  const keep = new Set(['shootAgain', 'inL', 'inR', 'outL', 'outR', 'eleven0', 'eleven1']);
   const lights = L.lights.filter((l) => keep.has(l.id));
   const Lt = (id, x, y, o = {}) => lights.push({ id, x, y, r: 9, color: 'orange', shape: 'circle', ...o });
   for (const l of lights) if (l.id.startsWith('eleven')) { const t = L.standups[+l.id.slice(-1)]; l.x = t.x + t.nx * 17; l.y = t.y + t.ny * 17; l.color = 'blue'; }
   // M-I-S-S-I-O-N ladder down the centre plus five mission lamps
-  'MISSION'.split('').forEach((c, i) => Lt(`ladder${i}`, 168, 560 - i * 21, { r: 8, color: 'amber', label: c, labelSide: 'in' }));
-  ['m0', 'm1', 'm2', 'm3', 'm4'].forEach((id, i) => Lt(id, 194, 548 - i * 30, { r: 8, color: 'orange' }));
+  'MISSION'.split('').forEach((c, i) => Lt(`ladder${i}`, 168, 570 - i * 20, { r: 8, color: 'amber', label: c, labelSide: 'in' }));
+  ['m0', 'm1', 'm2', 'm3', 'm4'].forEach((id, i) => Lt(id, 194, 562 - i * 27, { r: 8, color: 'orange' }));
   // shot arrows
-  Lt('hueyArrow', 150, 600, { r: 13, shape: 'arrow', color: 'green', rot: 15 });
+  Lt('hueyArrow', 194, 610, { r: 13, shape: 'arrow', color: 'green', rot: 15 });
   Lt('helmetArrow', 240, 566, { r: 12, shape: 'arrow', color: 'red', rot: 0 });
-  Lt('supplyArrow', 334, 508, { r: 13, shape: 'arrow', color: 'orange', rot: -18 });
+  Lt('supplyArrow', 329, 509, { r: 13, shape: 'arrow', color: 'orange', rot: -18 });
   Lt('kheSanhArrow', r1(L.kheSanh.x + L.kheSanh.nx * 40), r1(L.kheSanh.y + L.kheSanh.ny * 40), { r: 10, shape: 'arrow', color: 'red', rot: r1((Math.atan2(-L.kheSanh.nx, -L.kheSanh.ny) * 180) / Math.PI) });
   Lt('villageArrow', 380, 840, { r: 9, shape: 'arrow', color: 'amber', rot: 0 });
+  // rescued on this flight, and the landing zones that call
   Lt('lock1', 190, 604, { r: 6, color: 'green' });
   Lt('lock2', 200, 592, { r: 6, color: 'green' });
   Lt('lock3', 210, 580, { r: 6, color: 'green' });
@@ -186,7 +194,7 @@ export function buildRotorLayout() {
   Lt('cuchiLit', r1(L.cuchi.x + L.cuchi.nx * 40), r1(L.cuchi.y + L.cuchi.ny * 40), { r: 10, color: 'amber', shape: 'arrow', rot: r1((Math.atan2(-L.cuchi.nx, -L.cuchi.ny) * 180) / Math.PI) });
   // star lamps under the bank, the arch arrow behind it
   L.dropTargets.forEach((t) => Lt(`star${t.id}`, t.x, 694, { r: 6, color: 'red' }));
-  Lt('archArrow', 240, 676, { r: 9, shape: 'arrow', color: 'green', rot: 0 });
+  Lt('archArrow', 250, 676, { r: 9, shape: 'arrow', color: 'green', rot: 0 });
   // chase lights up both orbits (they run all the time, faster in multiball)
   for (let i = 0; i < 7; i++) {
     Lt(`chaseL${i}`, 51, 470 + i * 46, { r: 7, shape: 'arrow', color: 'amber', rot: 0 });
@@ -201,7 +209,7 @@ export function buildRotorLayout() {
   // bonus multipliers 2x 4x 6x 8x between the flippers
   [[186, 236], [222, 226], [258, 226], [294, 236]].forEach(([x, y], i) => Lt(`bonus${(i + 1) * 2}`, x, y, { r: 10, color: 'amber', label: `${(i + 1) * 2}X` }));
   // tunnel lamps (under glass)
-  [206, 240, 274].forEach((x, i) => Lt(`tunnel${i}`, x, ROTOR.tunnel.y1 - 36, { r: 6, color: 'amber' }));
+  [198, 240, 282].forEach((x, i) => Lt(`tunnel${i}`, x, ROTOR.tunnel.y1 - 36, { r: 6, color: 'amber' }));
   L.lights = lights;
 
   // ------------------------------------------------------------ decoration anchors (renderer / Blender)

@@ -286,6 +286,10 @@ const SFX_META = {
   scratch: { trim: 1.1, len: 0.7, gap: 0.25 },
   micBash: { trim: 1.2, len: 0.6, gap: 0.08 },
   feedback: { trim: 0.8, len: 1.4, gap: 1.0 },
+  soloNote: { trim: 3.4, len: 0.5, gap: 0.03, big: true },
+  soloMute: { trim: 3.2, len: 0.12, gap: 0.05 },
+  clap: { trim: 2.3, len: 0.25, gap: 0.08 },
+  splash: { trim: 1.4, len: 0.5, gap: 0.12 },
   powerChord: { trim: 0.9, len: 1.8, gap: 0.6, big: true },
   vinylSpin: { trim: 1.0, len: 0.25, gap: 0.06 },
   shriek: { trim: 0.95, len: 1.1, gap: 0.9, big: true },
@@ -2953,6 +2957,16 @@ export function createAudio(opts = {}) {
       tone(sfxBus, t, { f0: 1750, f1: 1830, ft: 1.2, dur: 1.25, vol: 0.13, a: 0.6, hold: true, r: 0.05 });
       tone(sfxBus, t + 0.2, { type: 'triangle', f0: 3500, f1: 3660, ft: 1.0, dur: 1.05, vol: 0.05, a: 0.5, hold: true, r: 0.05 });
     },
+    // one plucked lead-guitar note; step picks it from E minor pentatonic so every riff fits the music
+    soloNote(t, o) {
+      const f = 329.63 * 2 ** ([0, 3, 5, 7, 10, 12, 15, 17][num(o.step, 0) % 8] / 12);
+      for (const d of [0.997, 1.003]) tone(sfxBus, t, { type: 'sawtooth', f0: f * d * 0.985, f1: f * d, ft: 0.04, dur: 0.42, vol: 0.13, a: 0.003, r: 0.3 });
+      tone(sfxBus, t, { type: 'square', f0: f * 2, dur: 0.16, vol: 0.05 });
+      noise(sfxBus, t, { dur: 0.02, vol: 0.18, ftype: 'highpass', f0: 3000 });
+    },
+    soloMute(t) { noise(sfxBus, t, { dur: 0.05, vol: 0.3, ftype: 'bandpass', f0: 420, q: 2 }); tone(sfxBus, t, { type: 'sawtooth', f0: 82, dur: 0.07, vol: 0.12 }); },
+    clap(t) { for (const d of [0, 0.011, 0.024]) noise(sfxBus, t + d, { dur: d ? 0.13 : 0.02, vol: 0.4, ftype: 'bandpass', f0: 1500, q: 1.1 }); },
+    splash(t) { noise(sfxBus, t, { dur: 0.35, vol: 0.4, ftype: 'bandpass', f0: 1800, f1: 500, ft: 0.3, q: 0.8 }); noise(sfxBus, t + 0.05, { dur: 0.3, vol: 0.2, ftype: 'highpass', f0: 3200 }); },
     powerChord(t) {
       // big open E5 with fifth and octave, distorted by stacking detuned saws
       duck(t, 0.4, 1.4);

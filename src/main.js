@@ -19,6 +19,8 @@ import { cssColor } from './playfieldArt.js';
 import { drawUSFlag, drawStar } from './art/rotorArt.js';
 import { alienFx } from './render-alien.js';
 import { createXR } from './xr.js';
+import { FindTracker, findIds } from './finds.js';
+import { flakBurst } from './render-rotor.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -26,7 +28,7 @@ const app = $('app');
 // ------------------------------------------------------------------ persistence (per device)
 const STORE_KEY = 'riffgewitter.v1';
 const store = {
-  data: { lang: null, music: true, muted: false, quality: null, scores: [], table: null, scoresByTable: {}, view: 'player', credits: 20 },
+  data: { lang: null, music: true, muted: false, quality: null, scores: [], table: null, scoresByTable: {}, view: 'player', credits: 20, finds: {} },
   load() { try { Object.assign(this.data, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch { /* storage unavailable */ } },
   save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(this.data)); } catch { /* storage unavailable */ } },
 };
@@ -99,6 +101,33 @@ function applyLang() {
   seg('seg-music', store.data.music ? '1' : '0');
   if (dmd) setAttractPages();
   renderScores($('scores-list'), -1);
+  renderFinds();
+}
+
+// ------------------------------------------------------------------ hidden discoveries (kept per table on this device)
+const foundList = () => { const f = store.data.finds || (store.data.finds = {}); return Array.isArray(f[TABLE.id]) ? f[TABLE.id] : (f[TABLE.id] = []); };
+const FIND_ICON = {
+  open: '<path d="M12 2.8l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.1l6.1-.7z"/>',
+  sealed: '<path d="M6 11h12v9H6z"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5"/>',
+};
+function renderFinds() {
+  const ids = findIds(TABLE.id), have = foundList();
+  $('btn-finds').textContent = t('findsBtn', { n: ids.filter((i) => have.includes(i)).length, m: ids.length });
+  const ul = $('finds-list'); ul.innerHTML = '';
+  for (const id of ids) {
+    const ok = have.includes(id), [name, hint] = t(`find_${TABLE.id}_${id}`);
+    const li = document.createElement('li'); li.className = 'find'; li.dataset.found = String(ok);
+    li.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ok ? FIND_ICON.open : FIND_ICON.sealed}</svg>`;
+    const b = document.createElement('b'); b.textContent = ok ? name : t('findSealed');
+    const s = document.createElement('span'); s.textContent = hint;
+    li.append(b, s); ul.append(li);
+  }
+}
+function onFind(id) {
+  store.save(); renderFinds();
+  const [name] = t(`find_${TABLE.id}_${id}`);
+  dmd.show(t('d_find', { name }), { dur: 3, pri: 8, anim: 'storm' });
+  audio.sfx('extraBall'); renderer.flashLamps(1.4); vib([20, 40, 20, 40, 60]);
 }
 
 function seg(id, value) {
@@ -175,7 +204,7 @@ function setAttractPages() {
 // ------------------------------------------------------------------ screens
 function show(name) {
   view = name;
-  for (const s of ['start', 'help', 'scores', 'pause', 'over', 'credits', 'imprint']) $(`screen-${s}`).hidden = s !== name;
+  for (const s of ['start', 'help', 'scores', 'pause', 'over', 'credits', 'imprint', 'finds']) $(`screen-${s}`).hidden = s !== name;
   app.dataset.state = name === 'none' ? 'playing' : name;
   if (name !== 'none') {
     const el = $(`screen-${name}`);
@@ -218,7 +247,7 @@ function flash(strength = 0.25, color = '--flash') {
   if (now - lastFlash < 380) return; // never strobe faster than ~2.5 Hz
   lastFlash = now;
   flashEl.style.background = `var(${color})`;
-  flashV = Math.min(reducedMotion ? 0.1 : 0.32, strength);
+  flashV = Math.min(reducedMotion ? 0.05 : 0.12, strength * 0.42); // a tint, never a blinding white-out
 }
 function vib(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch { /* not supported */ } }
 
@@ -253,6 +282,23 @@ const SFX_MAP = TABLE.id === 'rotor' ? { flame: 'smoke', thunder: 'thunder' } : 
 function sfxT(name, o) { const m = SFX_MAP[name] || name; return audio.sfx(m, o) || (m !== name && audio.sfx(name, o)); }
 // Vietnam combat soundscape: layered on top of the shared pinball sounds (ROTORSTURM only)
 let popCount = 0;
+function rotorDirect(e) {
+  const R = renderer, S = (n, o) => audio.sfx(n, o);
+  switch (e.type) {
+    case 'splash': S('splash'); R.sparks(e.x, e.y, { count: 8, h: 0.006, color: R.colors.white }); return true;
+    case 'boatHit': S('gunshot', { distance: 0.2 }); if (R.rescue) R.rescue.rock.fill(0.7); R.sparks(e.x, e.y, { count: 10, h: 0.015, color: R.colors.amber }); return true;
+    case 'boatTaken': S('explosion', { size: 0.5 }); S('splash'); R.sparks(e.x, e.y, { count: 26, h: 0.015, color: R.colors.orange }); R.shake(0.3); vib(40); popup(`+${fmtNum(e.points)}`, e.x, e.y); return true;
+    case 'flightStart': S('winch'); S('heliFlyby'); R.flashLamps(1); vib([20, 30, 20]); return true;
+    case 'rescue': S('bugle'); S('laneComplete'); R.flashLamps(0.6); vib(25); popup(`+${fmtNum(e.points)}`, e.x, e.y); return true;
+    case 'flak': S('explosion', { size: e.hit ? 0.6 : 0.3 }); flakBurst(R, e); if (e.hit) { R.shake(0.5); vib([40, 20, 60]); } return true;
+    case 'flightHome': S('radio'); return true;
+    case 'flightDone': S('jackpot'); S('bugle'); R.flames(1.4, 1); R.flashLamps(2); vib([40, 40, 80]); return true;
+    case 'flightFail': S('radio'); R.dim(0.5); return true;
+    case 'dustoff': S('heliFlyby'); S('winch'); R.shake(0.2); vib(30); return true;
+    default: return false;
+  }
+}
+
 function rotorSound(e) {
   const S = (n, o) => audio.sfx(n, o);
   switch (e.type) {
@@ -297,7 +343,24 @@ function riffDirect(e) {
   const R = renderer;
   if (e.type === 'scoopEnter') { audio.sfx('skullEat'); R.sparks(layout.backstage.x / 1000, layout.backstage.y / 1000, { count: 12, color: R.colors.red, h: 0.02 }); R.shake(0.2); vib(20); return true; }
   if (e.type === 'scoopEject') { audio.sfx('skullEject'); R.flames(0.4, 0.6); return true; }
-  return false;
+  const X = R.concert;
+  switch (e.type) {
+    case 'soloStart': audio.sfx('powerChord'); audio.sfx('cheer'); R.trussShow?.(-1, 12); return true;
+    case 'soloBeat': audio.sfx(e.n % 2 ? 'clap' : 'soloMute'); if (X) X.beat = 1; R.beat('kick'); return true;
+    case 'soloHit': {
+      audio.sfx('soloNote', { step: e.step }); if (X) X.flash[e.side] = 1; vib(8);
+      const q = layout.solo[e.side][1]; R.sparks(q[0] / 1000, q[1] / 1000, { count: e.perfect ? 9 : 4, h: 0.012, color: e.side === 'L' ? R.colors.orange : R.colors.blue });
+      if (e.streak % 8 === 0) { audio.sfx('cheer'); R.flames(0.4, 0.7); popup(`${e.streak}x`, q[0] / 1000, q[1] / 1000 + 0.05, true); }
+      return true;
+    }
+    case 'soloMiss': if (X) X.miss[e.side] = 1; if (e.early) audio.sfx('soloMute'); return true;
+    case 'soloEnd': audio.sfx(e.k >= 0.6 ? 'jackpot' : 'bankComplete'); audio.sfx('cheer'); if (e.k >= 0.9) { R.discoParty(16); R.flames(1.8, 1.1); R.flashLamps(2); } return true;
+    case 'surfStart': audio.sfx('cheer'); audio.sfx('kickback'); vib(30); R.shake(0.2); return true;
+    case 'surfBeat': audio.sfx('clap'); if (R.extras) R.extras.clap = 1; return true;
+    case 'surfClap': audio.sfx(e.ok ? 'rollover' : 'tiltWarning'); if (e.ok) { vib(8); R.flashLamps(0.3); } return true;
+    case 'surfEnd': audio.sfx('cheer'); popup(`+${fmtNum(e.points)}`, 0.24, 0.93); return true;
+    default: return false;
+  }
 }
 
 // ERDABWEHR: lasers, the tractor beam, the robot and the tank. Returns true when the event is fully handled.
@@ -309,27 +372,32 @@ function alienDirect(e) {
   switch (e.type) {
     case 'bumper': if (Math.random() < 0.3) S('rayGun'); return false;
     case 'sling': if (Math.random() < 0.4) S('laser'); return false;
-    case 'dropTarget': S('alienScreech'); return false;
     case 'standup': S('shield'); return false;
-    case 'orbit': S('ufoPass'); return false;
-    case 'rampEnter': S('laser'); return false;
-    case 'rampDone': S('laserBig'); R.strike('teslaR', 'ship', { dur: 0.3 }); return false;
-    case 'spinner': S('turret'); return false;
+    case 'invaderDown':
+      S(e.kind === 1 ? 'alienScreech' : 'explosion', { size: 0.3 }); if (e.chain > 2) S('laser');
+      R.sparks(e.x, e.y, { count: 20, h: 0.02, color: e.kind === 1 ? R.colors.green : R.colors.orange }); R.shake(0.1); vib(12);
+      popup(e.chain > 1 ? `${e.chain}x ${fmtNum(e.points)}` : `+${fmtNum(e.points)}`, e.x, e.y, e.chain > 3);
+      return true;
+    case 'armorHit': S('robotStep'); alienFx.armor(R, e.slot); R.sparks(e.x, e.y, { count: 7, h: 0.015, color: R.colors.white }); return true;
+    case 'march': S('robotStep'); return true;
+    case 'robotStep': S('robotStep'); R.shake(0.1); return true;
+    case 'cityHit': S('explosion', { size: 0.8 }); alienFx.shield(R, e.id); R.sparks(e.x, 0.25, { count: 26, h: 0.02, color: R.colors.red }); R.shake(0.6); flash(0.2, '--c-blood'); vib([60, 30, 60]); return true;
+    case 'shieldHit': S('shield'); alienFx.shield(R, e.id); R.sparks(e.x, e.y, { count: 14, h: 0.02, color: R.colors.blue, kind: 2 }); R.shake(0.25); vib(25); return true;
+    case 'shieldDown': S('tiltWarning'); return true;
+    case 'recharge': S('powerUp'); return true;
+    case 'portal': S('teleport'); alienFx.portal(R, e); return true;
+    case 'tankLoad': S('turret'); return true;
+    case 'tankReady': S('powerUp'); return true;
+    case 'gravity': S(e.low ? 'abduct' : 'release'); return true;
     case 'scoopEnter':
       if (e.id === 'tank') { S('turret'); R.sparks(A.tank.x / 1000, A.tank.y / 1000, { count: 10, color: R.colors.amber, h: 0.02 }); }
       else { S('teleport'); R.sparks(A.beamPad.x / 1000, A.beamPad.y / 1000, { count: 12, color: R.colors.green, h: 0.02 }); }
       R.shake(0.15); vib(18);
       return true;
     case 'scoopEject': S(e.id === 'beam' ? 'shield' : 'skullEject'); R.shake(0.12); return true;
-    case 'tankFire': S('tankShot'); alienFx.tankFire(R); flash(0.14, '--c-ember-hot'); vib(40); return true;
+    case 'tankFire': S('tankShot'); alienFx.tankFire(R, e.angle); flash(0.14, '--c-ember-hot'); vib(40); return true;
     case 'tractor': S('tractor'); alienFx.beam(R, 2); return true;
-    case 'abduct':
-      S('abduct'); alienFx.beam(R, 1.8); R.flashLamps(0.8);
-      popup(de ? 'ENTFÜHRT!' : 'ABDUCTED!', A.beamPad.x / 1000, (A.beamPad.y + 40) / 1000, true);
-      return false;
-    case 'release': S('release'); alienFx.beam(R, 1.4); return true;
     case 'laserReady': S('powerUp'); R.flashLamps(0.8); return true;
-    case 'battery': S('powerUp'); return true;
     case 'laserFire': S('laserBig'); alienFx.laserFire(R); flash(0.16, '--c-volt'); vib(30); return true;
     case 'shipHit':
       S('mothershipHit'); alienFx.shipHit(R, false); flash(0.18, '--c-volt'); vib([30, 30, 50]);
@@ -341,14 +409,13 @@ function alienDirect(e) {
       return true;
     case 'robotBash': S('robotStep'); alienFx.robotBash(R); R.sparks(e.x, e.y, { count: 8, color: R.colors.orange, h: 0.03 }); vib(12); return true;
     case 'robotDown':
-      S('robotDown'); R.sparks(A.robot.x / 1000, A.robot.y / 1000, { count: 30, color: R.colors.orange, h: 0.09 }); R.shake(0.6); R.flashLamps(1.2); flash(0.2, '--c-ember-hot'); vib([40, 40, 80]);
-      popup(`+${fmtNum(e.points)}`, A.robot.x / 1000, (A.robot.y + 60) / 1000);
+      S('robotDown'); R.sparksW(R.anchor('robot'), 30, R.colors.orange, 0); R.sparks(0.24, 0.7, { count: 8, color: R.colors.orange, h: 0.09 }); R.shake(0.6); R.flashLamps(1.2); flash(0.2, '--c-ember-hot'); vib([40, 40, 80]);
       return true;
     case 'robotUp': S('powerUp'); return true;
     case 'tunnel':
       // a shot between the robot's legs: it fires back with its arm laser
       S('robotLaser'); alienFx.robotFire(R); R.sparks(e.x, e.y, { count: 14, color: R.colors.red, h: 0.03 }); R.shake(0.2); vib(20);
-      popup(de ? 'BEINSCHUSS!' : 'LEG SHOT!', A.robot.x / 1000, (A.robot.y + 70) / 1000, true);
+      popup(de ? 'BEINSCHUSS!' : 'LEG SHOT!', e.x, e.y + 0.07, true);
       return true;
     case 'frenzy':
       S('invasionAlarm'); R.startStorm(1.8); R.flashLamps(1.5); R.shake(0.5); flash(0.2, '--c-blood');
@@ -382,7 +449,7 @@ function alienDirect(e) {
 
 function direct(e) {
   const R = renderer;
-  if (TABLE.id === 'rotor') rotorSound(e);
+  if (TABLE.id === 'rotor') { if (rotorDirect(e)) return; rotorSound(e); }
   if (TABLE.id === 'riff' && riffDirect(e)) return;
   if (TABLE.id === 'alien' && alienDirect(e)) return;
   switch (e.type) {
@@ -552,7 +619,7 @@ function onGameOver(e) {
     $('over-new').hidden = !isNew;
     const st = e.stats;
     const mm = Math.floor(st.time / 60), ss = String(Math.floor(st.time % 60)).padStart(2, '0');
-    const rows = [[t('statTime'), `${mm}:${ss}`], [t('statRamps'), st.ramps], [t('statJackpots'), st.jackpots], [t('statTunnels'), st.tunnels], [t('statBumpers'), st.bumpers]];
+    const rows = [[t('statTime'), `${mm}:${ss}`], [t('statRamps'), st.invaders ?? st.ramps], [t('statJackpots'), st.jackpots], [t('statTunnels'), st.tunnels], [t('statBumpers'), st.rescued ?? st.bumpers]];
     const dl = $('over-stats'); dl.innerHTML = '';
     for (const [k, v] of rows) {
       const d = document.createElement('div');
@@ -644,9 +711,9 @@ function paintFace(name, imgs) {
     c.strokeStyle = '#5a4a24'; c.lineWidth = 5; c.strokeRect(x0 + 3, y0 + 3, w - 6, h - 6);
     c.fillStyle = '#2a2410'; c.font = "30px 'Black Ops One', Impact, sans-serif";
     c.fillText(t('goalsTitle'), x0 + w / 2, y0 + 26);
-    c.textAlign = 'left'; c.font = "700 25px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+    c.textAlign = 'left'; c.font = "700 24px 'Barlow Condensed', 'Arial Narrow', sans-serif";
     (t('goals') || []).forEach((txt, i) => {
-      const y = y0 + 58 + i * 27;
+      const y = y0 + 55 + i * 26;
       c.fillStyle = '#e09a1a'; c.beginPath(); c.arc(x0 + 26, y, 9, 0, Math.PI * 2); c.fill();
       c.strokeStyle = '#2a2410'; c.lineWidth = 2; c.stroke();
       c.fillStyle = '#2a2410'; c.fillText(txt, x0 + 46, y + 1);
@@ -687,8 +754,8 @@ function paintAlienFace(name, c, cv) {
     c.globalCompositeOperation = 'lighter'; c.lineWidth = 3;
     for (const [x0, x1] of [[120, 300], [880, 700], [260, 430]]) { c.strokeStyle = cyan; c.beginPath(); c.moveTo(x0, 520); c.lineTo(x1, 175); c.stroke(); }
     c.globalCompositeOperation = 'source-over';
-    title(512, 78, 92);
-    c.font = "700 36px 'Barlow Condensed', 'Arial Narrow', sans-serif"; c.fillStyle = cyan; c.fillText(t('d_credits')[1], 512, 140);
+    title(512, 122, 84); // low enough to stay clear of the scoreboard on phones
+    c.font = "700 32px 'Barlow Condensed', 'Arial Narrow', sans-serif"; c.fillStyle = cyan; c.fillText(t('d_credits')[1], 512, 180);
     return cv;
   }
   // apron card: 472 x 60 mm plane
@@ -704,9 +771,9 @@ function paintAlienFace(name, c, cv) {
   c.strokeStyle = acid; c.lineWidth = 4; c.strokeRect(x0 + 3, y0 + 3, w - 6, h - 6);
   c.fillStyle = acid; c.font = "900 28px 'Orbitron', 'Arial Black', sans-serif"; c.textAlign = 'center';
   c.fillText(t('goalsTitle'), x0 + w / 2, y0 + 26);
-  c.textAlign = 'left'; c.font = "700 25px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+  c.textAlign = 'left'; c.font = "700 24px 'Barlow Condensed', 'Arial Narrow', sans-serif";
   (t('goals') || []).forEach((txt, i) => {
-    const y = y0 + 58 + i * 27;
+    const y = y0 + 55 + i * 26;
     c.fillStyle = cyan; c.beginPath(); c.arc(x0 + 26, y, 8, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#e6e9ff'; c.fillText(txt, x0 + 46, y + 1);
   });
@@ -808,7 +875,7 @@ function bindInput() {
   window.addEventListener('keydown', (e) => {
     if (e.repeat) { if (view === 'none') e.preventDefault(); return; }
     if (view !== 'none') {
-      if (e.code === 'Escape' || e.code === 'KeyP') { if (view === 'pause') { setPaused(false); e.preventDefault(); } else if (view === 'help') { show(helpReturn); } else if (view === 'scores') show('start'); else if (view === 'credits') toMenu(); else if (view === 'imprint') show('start'); }
+      if (e.code === 'Escape' || e.code === 'KeyP') { if (view === 'pause') { setPaused(false); e.preventDefault(); } else if (view === 'help') { show(helpReturn); } else if (view === 'scores' || view === 'finds') show('start'); else if (view === 'credits') toMenu(); else if (view === 'imprint') show('start'); }
       return;
     }
     touchSeen = false;
@@ -849,6 +916,8 @@ function bindInput() {
   click('btn-help-back', () => show(helpReturn));
   click('btn-scores', () => { renderScores($('scores-list'), -1); show('scores'); });
   click('btn-scores-back', () => show('start'));
+  click('btn-finds', () => { renderFinds(); show('finds'); });
+  click('btn-finds-back', () => show('start'));
   click('btn-pause', () => setPaused(!paused));
   click('btn-view', () => cycleView());
   click('btn-next', () => { jukebox.next(); $('now-playing').textContent = jukebox.title; });
@@ -891,6 +960,17 @@ function measure() {
   renderer.resize(Math.max(2, Math.round(r.width)), Math.max(2, Math.round(r.height)), { top: centred ? Math.max(0, d.bottom - r.top) : 0, bottom: 0 });
 }
 
+/** Lower right corner of the display: what matters right now on this table. */
+function statusText() {
+  if (game.solo) return t('info_streak', { n: game.solo.streak });
+  if (game.surf) return t('info_claps', { n: game.surf.claps });
+  if (game.flight) return t('info_fuel', { n: Math.max(0, Math.ceil(game.flight.fuel)) });
+  if (game.scoreX > 1) return '2X';
+  if (TABLE.id === 'alien') return t('info_wave', { n: (game.level - 1) * 5 + game.waveIdx + 1 });
+  if (game.bonusX > 1) return `BONUS X${game.bonusX}`;
+  return TABLE.id === 'rotor' ? t('info_saved', { n: game.rescued || 0 }) : `VOL ${game.volume}`;
+}
+
 let last = 0;
 let xrCtl = null;
 function tick(now) {
@@ -920,7 +1000,7 @@ function step(now) {
   app.dataset.plunger = game.plunger.held ? 'on' : 'off';
   if (game.plunger.held) app.style.setProperty('--charge', game.plunger.charge.toFixed(3));
   dmd.setHint(inShooter && !game.plunger.held ? t(touchSeen ? 'd_launch' : 'd_launchKey') : null);
-  dmd.info = game.state === 'playing' ? (game.scoreX > 1 ? '2X' : game.bonusX > 1 ? `BONUS X${game.bonusX}` : `VOL ${game.volume}`) : '';
+  dmd.info = game.state === 'playing' ? statusText() : '';
   let roll = 0;
   if (!paused && game.state === 'playing') for (const b of game.phys.balls) if (b.mode !== 'held') roll = Math.max(roll, Math.min(1, (Math.hypot(b.vx, b.vy) + (b.mode === 'ramp' ? b.sv : 0)) / 3));
   audio.setRoll(roll);
@@ -991,7 +1071,7 @@ async function boot() {
     const progress = (p) => bar.style.setProperty('--progress', p.toFixed(2));
     const inl = (window.__RG_ASSETS_ALL || {})[TABLE.id] || {};
     try {
-      const artFiles = TABLE.id === 'rotor' ? { scene: 'art_scene.webp', apron: 'art_apron.webp', soldierL: 'art_soldier_left.webp', soldierR: 'art_soldier_right.webp' } : {};
+      const artFiles = { ao: 'playfield_ao.jpg', ...(TABLE.id === 'rotor' ? { scene: 'art_scene.webp', apron: 'art_apron.webp', soldierL: 'art_soldier_left.webp', soldierR: 'art_soldier_right.webp' } : {}) };
       const art = Object.fromEntries(Object.entries(artFiles).map(([k, f]) => [k, (inl.art || {})[k] || `assets/${TABLE.id}/${f}`]));
       await renderer.load({ glb: inl.glb || `assets/${TABLE.id}/table.glb`, base: inl.base || `assets/${TABLE.id}/playfield_base.jpg`, art }, progress);
     } catch (first) {
@@ -1007,6 +1087,7 @@ async function boot() {
     return;
   }
   game.on(direct);
+  new FindTracker(TABLE.id, game, foundList(), onFind);
   bindInput();
   new ResizeObserver(measure).observe(app);
   measure();
@@ -1016,7 +1097,9 @@ async function boot() {
   $('loading').hidden = true;
   show('start');
   setupXR();
-  window.__rg = { game, renderer, audio, dmd, jukebox, startGame, requestStart, store, show, table: TABLE.id, switchTable, xr: () => xrCtl };
+  // for tests and pictures: play on for some seconds without drawing, then draw one frame
+  const advance = (sec) => { renderer.noDraw = true; for (let i = Math.round(sec * 60); i > 0; i--) step(last + 1000 / 60); renderer.noDraw = false; step(last + 1000 / 60); };
+  window.__rg = { advance, game, renderer, audio, dmd, jukebox, startGame, requestStart, store, show, table: TABLE.id, switchTable, xr: () => xrCtl };
   last = performance.now();
   requestAnimationFrame(tick);
 }
