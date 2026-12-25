@@ -61,7 +61,8 @@ export function buildLayout(opts = {}) {
   W([[84, 474], [72, 560], [72, 820], ...arcPts(ARCH.cx, ARCH.cy, 203, 180, 140).slice(1)], { kind: 'wall' });
 
   // Right island (ramp entrance) + right orbit inner wall
-  const ramp = { mouth: [350, 555], dir: [0.309, 0.951], halfW: 25, len: 70 };
+  // 62 mm wide: with the ball's 27 mm that leaves about 12 ms of timing from the left flipper
+  const ramp = { mouth: [344.3, 556.9], dir: [0.309, 0.951], halfW: 31, len: 70 };
   const perp = [ramp.dir[1], -ramp.dir[0]];
   const Lw0 = [ramp.mouth[0] - perp[0] * ramp.halfW, ramp.mouth[1] - perp[1] * ramp.halfW];
   const Rw0 = [ramp.mouth[0] + perp[0] * ramp.halfW, ramp.mouth[1] + perp[1] * ramp.halfW];
@@ -72,8 +73,8 @@ export function buildLayout(opts = {}) {
   W([r2(Lw1), [408, 650]], { kind: 'island' });
   W([[396, 474], [408, 560], [408, 930], [390, 962]], { kind: 'wall' });
 
-  // Guide that feeds balls rolling off the left island over Roxy's boot into the tunnel
-  W([[82, 675], [127, 657]], { kind: 'wall', h: 16 });
+  // Guide that feeds balls rolling off the left island into the arch under Roxy's stage
+  W([[82, 675], [123, 657]], { kind: 'wall', h: 16 });
 
   // Top lane separators
   const laneX = [229, 275, 321];
@@ -149,12 +150,12 @@ export function buildLayout(opts = {}) {
     eject: { x: 240, y: 566, vx: -0.19, vy: -1.15 },
   };
 
-  // ------------------------------------------------------------ Roxy: the frontwoman you shoot between the boots
+  // ------------------------------------------------------------ Roxy's show stage: the ball is shot through under it (boots = its two piers)
   L.roxy = {
-    x: 154, y: 641, half: 26,
+    x: 154, y: 641, half: 30,
     boots: [
-      { a: [128, 632], b: [128, 650], r: 7.5 },
-      { a: [180, 632], b: [180, 650], r: 7.5 },
+      { a: [124, 632], b: [124, 650], r: 7.5 },
+      { a: [184, 632], b: [184, 650], r: 7.5 },
     ],
   };
 
@@ -196,10 +197,10 @@ export function buildLayout(opts = {}) {
   // ------------------------------------------------------------ ramp (wire ramp, 1-D rail physics)
   L.ramp = {
     ...ramp,
-    sensor: { x: +(ramp.mouth[0] + ramp.dir[0] * 26).toFixed(1), y: +(ramp.mouth[1] + ramp.dir[1] * 26).toFixed(1), r: 15 },
+    sensor: { x: +(ramp.mouth[0] + ramp.dir[0] * 26).toFixed(1), y: +(ramp.mouth[1] + ramp.dir[1] * 26).toFixed(1), r: 20 },
     // x, y, z (z = height of the ball centre above its resting height)
     path: [
-      [350, 555, 0], [358, 581, 3], [372, 624, 20], [388, 680, 42], [400, 760, 58], [396, 860, 66],
+      [344.3, 556.9, 0], [352.5, 582, 3], [369, 624, 20], [387, 680, 42], [400, 760, 58], [396, 860, 66],
       [356, 944, 70], [275, 984, 70], [192, 958, 68], [124, 896, 64], [92, 800, 58], [82, 660, 46],
       [74, 520, 31], [64, 414, 14], [60, 362, 0],
     ],
@@ -220,7 +221,7 @@ export function buildLayout(opts = {}) {
     { id: 'orbR', x: 429, y: 640, r: 14 },
     { id: 'launched', x: 500, y: 880, r: 16 },
     { id: 'spinner', x: 51, y: 545, r: 14 },
-    { id: 'tunnel', x: 154, y: 641, r: 9 },
+    { id: 'tunnel', x: 154, y: 641, r: 13 },
   ];
   L.laneX = laneX;
 
@@ -246,8 +247,8 @@ export function buildLayout(opts = {}) {
   Lt('lock2', 240, 546, { r: 7, color: 'red' });
   Lt('lock3', 258, 540, { r: 7, color: 'red' });
   Lt('extraBall', 240, 468, { r: 9, color: 'white' });
-  Lt('rampArrow', 334, 508, { r: 13, shape: 'arrow', color: 'orange', rot: -18 });
-  Lt('rampJackpot', 326, 482, { r: 8, color: 'white' });
+  Lt('rampArrow', 329, 509, { r: 13, shape: 'arrow', color: 'orange', rot: -18 });
+  Lt('rampJackpot', 321, 483, { r: 8, color: 'white' });
   Lt('tunnelArrow', 166, 604, { r: 10, shape: 'arrow', color: 'white', rot: 8 });
   L.standups.forEach((t) => Lt(`eleven${t.id}`, t.x + t.nx * 17, t.y + t.ny * 17, { r: 6, color: 'amber' }));
   Lt('orbLArrow', 55, 446, { r: 12, shape: 'arrow', color: 'blue', rot: 6 });

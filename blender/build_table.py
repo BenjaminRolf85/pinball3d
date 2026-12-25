@@ -290,7 +290,7 @@ def build_ramp():
     m = L["ramp"]["mouth"]
     d = L["ramp"]["dir"]
     ang = math.degrees(math.atan2(d[1], d[0])) - 90
-    B.box((46, 34, 1.2), (m[0] + d[0] * 14, m[1] + d[1] * 14, 1.4), "steel", M=R('Z', ang) @ R('X', 4))
+    B.box((L["ramp"]["halfW"] * 2 - 5, 34, 1.2), (m[0] + d[0] * 14, m[1] + d[1] * 14, 1.4), "steel", M=R('Z', ang) @ R('X', 4))
     # supports: posts standing on walls / islands with an arm to the rail
     for bx, by, bz in ((408, 700, 24), (408, 800, 24), (72, 800, 24), (72, 660, 24), (76, 530, 24), (392, 958, 28), (122, 948, 28), (275, 1000, 0)):
         j = min(range(n), key=lambda k: (pts[k].x - bx) ** 2 + (pts[k].y - by) ** 2)
@@ -519,7 +519,7 @@ def build_rails_rotor():
             d = rail["entry"]["dir"]
             m = rail["path"][0]
             ang = math.degrees(math.atan2(d[1], d[0])) - 90
-            B.box((46, 34, 1.2), (m[0] + d[0] * 14, m[1] + d[1] * 14, 1.4), "steel", M=R('Z', ang) @ R('X', 4))
+            B.box((57, 34, 1.2), (m[0] + d[0] * 14, m[1] + d[1] * 14, 1.4), "steel", M=R('Z', ang) @ R('X', 4))
         # supports: down to an island, the helipad deck or the cabinet rail outside the play area
         last = -99
         for i in range(start + 4, n - 1):
@@ -931,7 +931,7 @@ def finalize():
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "build", "table-%s.blend" % TABLE))
 
 
-materials.SPECS.update({"tunnel_earth": ((0.20, 0.115, 0.055), 0.0, 0.95, None), "tunnel_red": ((0.42, 0.03, 0.02), 0.0, 0.8, None)})
+materials.SPECS.update({"tunnel_earth": ((0.22, 0.125, 0.06), 0.0, 0.95, (0.0075, 0.004, 0.0016)), "tunnel_red": ((0.42, 0.03, 0.02), 0.0, 0.8, None)})
 if ROTOR:
     build_playfield_rotor()
 else:

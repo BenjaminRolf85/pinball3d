@@ -53,8 +53,8 @@ export function buildRotorLayout() {
   const helmet = { x: 240, y: 612 };
   L.helmet = helmet;
   L.standups = [
-    { x: 255, y: 562, a: -37 }, // one flush bank: no notch a ball could sit in
-    { x: 275.6, y: 546.4, a: -37 },
+    { x: 249, y: 562, a: -37 }, // one flush bank: no notch a ball could sit in
+    { x: 269.6, y: 546.4, a: -37 },
   ].map((t, i) => {
     const u = [Math.cos(rad(t.a)), Math.sin(rad(t.a))];
     const n = [-u[1], u[0]];
@@ -65,15 +65,15 @@ export function buildRotorLayout() {
 
   // ------------------------------------------------------------ Hueyeinsatz ramp entrance (left, aimed by the right flipper)
   const hDir = [-0.2588, 0.9659];
-  const hMouth = [176, 652];
+  const hMouth = [181.8, 653.6]; // 62 mm wide, see layout.js
   const hPerp = [hDir[1], -hDir[0]];
-  const hL0 = [hMouth[0] - hPerp[0] * 25, hMouth[1] - hPerp[1] * 25];
-  const hR0 = [hMouth[0] + hPerp[0] * 25, hMouth[1] + hPerp[1] * 25];
+  const hL0 = [hMouth[0] - hPerp[0] * 31, hMouth[1] - hPerp[1] * 31];
+  const hR0 = [hMouth[0] + hPerp[0] * 31, hMouth[1] + hPerp[1] * 31];
   const hL1 = [hL0[0] + hDir[0] * 62, hL0[1] + hDir[1] * 62];
   const hR1 = [hR0[0] + hDir[0] * 62, hR0[1] + hDir[1] * 62];
   L.walls.push({ pts: [hL0, hL1, hR1, hR0].map((p) => [r1(p[0]), r1(p[1])]), r: 2, e: 0.42, kind: 'wall', h: 22 });
   L.posts.push({ x: r1(hL0[0]), y: r1(hL0[1]), r: 4.5, e: 0.7 }, { x: r1(hR0[0]), y: r1(hR0[1]), r: 4.5, e: 0.7 });
-  L.hueyMouth = { mouth: hMouth, dir: hDir, halfW: 25 };
+  L.hueyMouth = { mouth: hMouth, dir: hDir, halfW: 31 };
 
   // ------------------------------------------------------------ village scoop pocket (upper right, between pops and orbit wall)
   L.walls.push({ pts: [[344, 860], [344, 975], [390, 962]], r: 2, e: 0.35, kind: 'wall', h: 24 });
@@ -97,9 +97,9 @@ export function buildRotorLayout() {
   // the bank falls 8 degrees to the right, so a ball landing on top of it rolls off towards the rapids
   L.dropTargets = [0, 1, 2, 3, 4].map((i) => {
     const a = rad(-8), k = i - 2;
-    return { id: i, letter: '*', x: r1(240 + k * 21.8), y: r1(712 - k * 3.06), ux: Math.cos(a), uy: Math.sin(a), nx: Math.sin(a), ny: -Math.cos(a), w: 20.5, r: 3, angle: a };
+    return { id: i, letter: '*', x: r1(250 + k * 21.8), y: r1(712 - k * 3.06), ux: Math.cos(a), uy: Math.sin(a), nx: Math.sin(a), ny: -Math.cos(a), w: 20.5, r: 3, angle: a };
   });
-  L.tunnelArch = { x: 240, y: 748 };
+  L.tunnelArch = { x: 250, y: 748 };
 
   // ------------------------------------------------------------ tunnel under glass (level 0)
   const T = ROTOR.tunnel;
@@ -123,6 +123,8 @@ export function buildRotorLayout() {
     { id: 'village', x: L.village.x, y: L.village.y, r: 13, minVy: -0.3 },
     { id: 'cuchi', x: L.cuchi.x, y: L.cuchi.y, r: 12, enabled: false },
     { id: 'arch', x: L.tunnelArch.x, y: L.tunnelArch.y, r: 16, minVy: 0.1 },
+    // a ball that comes to rest on top of the bank, in the gap of a fallen star, is picked up by the winch
+    ...[212, 231, 250, 269, 288].map((x) => ({ id: 'arch', x, y: 725, r: 13, maxV: 0.06 })),
     { id: 'tunnelExit', level: 0, x: 240, y: T.y0 + 14, r: 24 },
   ];
   L.ejects = {
@@ -132,13 +134,13 @@ export function buildRotorLayout() {
   };
 
   // ------------------------------------------------------------ rails (x, y, z in mm; z = height of the ball above its resting height)
-  const supplyMouth = [350, 555];
+  const supplyMouth = [344.3, 556.9];
   const supplyDir = [0.309, 0.951];
   L.rails = [
     {
       id: 'supply', hold: true,
-      entry: { x: r1(supplyMouth[0] + supplyDir[0] * 26), y: r1(supplyMouth[1] + supplyDir[1] * 26), r: 15, dir: supplyDir },
-      path: [[350, 555, 0], [358, 581, 3], [372, 624, 20], [395, 700, 40], [422, 775, 55], [440, 850, 64], [442, 915, 70]],
+      entry: { x: r1(supplyMouth[0] + supplyDir[0] * 26), y: r1(supplyMouth[1] + supplyDir[1] * 26), r: 20, dir: supplyDir },
+      path: [[344.3, 556.9, 0], [352.5, 582, 3], [369, 624, 20], [395, 700, 40], [422, 775, 55], [440, 850, 64], [442, 915, 70]],
     },
     {
       id: 'retR', exit: { x: 421, y: 366, vx: 0 },
@@ -150,8 +152,8 @@ export function buildRotorLayout() {
     },
     {
       id: 'huey', hold: true,
-      entry: { x: r1(hMouth[0] + hDir[0] * 24), y: r1(hMouth[1] + hDir[1] * 24), r: 15, dir: hDir },
-      path: [[176, 652, 0], [168, 690, 6], [153, 740, 22], [130, 790, 38], [100, 832, 52], [78, 872, 60], [74, 915, 63], [96, 950, 64], [138, 962, 64], [172, 940, 63], [180, 905, 62], [166, 880, 61]],
+      entry: { x: r1(hMouth[0] + hDir[0] * 24), y: r1(hMouth[1] + hDir[1] * 24), r: 20, dir: hDir },
+      path: [[181.8, 653.6, 0], [172, 690, 6], [153, 740, 22], [130, 790, 38], [100, 832, 52], [78, 872, 60], [74, 915, 63], [96, 950, 64], [138, 962, 64], [172, 940, 63], [180, 905, 62], [166, 880, 61]],
     },
     {
       id: 'padReturn', exit: { x: 62, y: 360, vx: 0 },
@@ -173,9 +175,9 @@ export function buildRotorLayout() {
   'MISSION'.split('').forEach((c, i) => Lt(`ladder${i}`, 168, 570 - i * 20, { r: 8, color: 'amber', label: c, labelSide: 'in' }));
   ['m0', 'm1', 'm2', 'm3', 'm4'].forEach((id, i) => Lt(id, 194, 562 - i * 27, { r: 8, color: 'orange' }));
   // shot arrows
-  Lt('hueyArrow', 150, 600, { r: 13, shape: 'arrow', color: 'green', rot: 15 });
+  Lt('hueyArrow', 194, 610, { r: 13, shape: 'arrow', color: 'green', rot: 15 });
   Lt('helmetArrow', 240, 566, { r: 12, shape: 'arrow', color: 'red', rot: 0 });
-  Lt('supplyArrow', 334, 508, { r: 13, shape: 'arrow', color: 'orange', rot: -18 });
+  Lt('supplyArrow', 329, 509, { r: 13, shape: 'arrow', color: 'orange', rot: -18 });
   Lt('kheSanhArrow', r1(L.kheSanh.x + L.kheSanh.nx * 40), r1(L.kheSanh.y + L.kheSanh.ny * 40), { r: 10, shape: 'arrow', color: 'red', rot: r1((Math.atan2(-L.kheSanh.nx, -L.kheSanh.ny) * 180) / Math.PI) });
   Lt('villageArrow', 380, 840, { r: 9, shape: 'arrow', color: 'amber', rot: 0 });
   // rescued on this flight, and the landing zones that call
@@ -192,7 +194,7 @@ export function buildRotorLayout() {
   Lt('cuchiLit', r1(L.cuchi.x + L.cuchi.nx * 40), r1(L.cuchi.y + L.cuchi.ny * 40), { r: 10, color: 'amber', shape: 'arrow', rot: r1((Math.atan2(-L.cuchi.nx, -L.cuchi.ny) * 180) / Math.PI) });
   // star lamps under the bank, the arch arrow behind it
   L.dropTargets.forEach((t) => Lt(`star${t.id}`, t.x, 694, { r: 6, color: 'red' }));
-  Lt('archArrow', 240, 676, { r: 9, shape: 'arrow', color: 'green', rot: 0 });
+  Lt('archArrow', 250, 676, { r: 9, shape: 'arrow', color: 'green', rot: 0 });
   // chase lights up both orbits (they run all the time, faster in multiball)
   for (let i = 0; i < 7; i++) {
     Lt(`chaseL${i}`, 51, 470 + i * 46, { r: 7, shape: 'arrow', color: 'amber', rot: 0 });

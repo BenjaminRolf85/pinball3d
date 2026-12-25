@@ -63,7 +63,10 @@ export class GameAlien extends Game {
     this._lamps();
   }
 
-  _shields() { for (const k of 'LCR') this.phys.setShield(k, this.charge[k] > 0); }
+  /** Barriers stand while they have charge; a tilt switches them all off. */
+  _shields() { for (const k of 'LCR') this.phys.setShield(k, this.charge[k] > 0 && !this.tilted); }
+
+  nudge(dir) { super.nudge(dir); if (this.tilted) this._shields(); }
 
   _drainCharge(k) {
     this.charge[k] = Math.max(0, this.charge[k] - 1);

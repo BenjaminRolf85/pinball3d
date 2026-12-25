@@ -183,7 +183,7 @@ export class Physics {
     if (L.skull) scoops.push({ id: 'skull', event: 'skull', x: L.skull.mouth.x, y: L.skull.mouth.y, r: L.skull.mouth.r, minVy: -0.2 });
     this.scoops = scoops.map((c) => ({
       id: c.id, event: c.event || 'scoop', x: c.x * MM, y: c.y * MM, r2: (c.r * MM) ** 2, level: c.level ?? 1,
-      minVy: c.minVy ?? -99, maxVy: c.maxVy ?? 99, into: c.into || null, enabled: c.enabled !== false,
+      minVy: c.minVy ?? -99, maxVy: c.maxVy ?? 99, maxV2: (c.maxV ?? 99) ** 2, into: c.into || null, enabled: c.enabled !== false,
     }));
     // wire/plastic ramps as 1-D rails; the riff table's single ramp becomes rail 'ramp'
     const rails = (L.rails || []).map((r) => ({ ...r }));
@@ -673,7 +673,7 @@ export class Physics {
     for (const c of this.scoops) {
       if (!c.enabled || c.level !== lv) continue;
       const dx = b.x - c.x, dy = b.y - c.y;
-      if (dx * dx + dy * dy < c.r2 && b.vy > c.minVy && b.vy < c.maxVy) {
+      if (dx * dx + dy * dy < c.r2 && b.vy > c.minVy && b.vy < c.maxVy && sp2 < c.maxV2) {
         b.mode = 'held'; b.vx = 0; b.vy = 0;
         b.x = c.x; b.y = c.y;
         this.emit(c.event, { ball: b, id: c.id });

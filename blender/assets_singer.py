@@ -434,21 +434,21 @@ STAGE_Z = 37.0
 
 
 def make_show_stage(name="roxystage"):
-    """Little brass stage with a ventilation grate. Ball tunnel underneath: |x| < 18.5, z < 30.
+    """Little brass stage with a ventilation grate. Ball tunnel underneath: |x| < 22, z < 30.
     Origin on the playfield in the middle of the tunnel. Extra objects: *_glow parts."""
     B, G, W = Builder(), Builder(), Builder()
 
     def slab(rx, ry, n=3.2, seg=40):
         return [(math.copysign(abs(math.cos(t)) ** (2 / n), math.cos(t)) * rx, math.copysign(abs(math.sin(t)) ** (2 / n), math.sin(t)) * ry) for t in (2 * math.pi * i / seg for i in range(seg))]
 
-    X, Y = 37.0, 22.0
+    X, Y, PIER = 37.6, 22.0, 30.0
     # two piers with rounded fronts, dark tunnel between them
     for s in (-1, 1):
-        B.prism([(s * 26 + x, y) for x, y in slab(7.4, 17.5, 3.4, 28)], 0, 30.4, "stage_red", bevel=0.6)
+        B.prism([(s * PIER + x, y) for x, y in slab(7.4, 17.5, 3.4, 28)], 0, 30.4, "stage_red", bevel=0.6)
         for z in (2.0, 28.4):
-            B.tube([(s * 26 + x, y, z) for x, y in slab(7.7, 17.8, 3.4, 28)], 0.9, "stage_brass", sides=6, closed=True)
+            B.tube([(s * PIER + x, y, z) for x, y in slab(7.7, 17.8, 3.4, 28)], 0.9, "stage_brass", sides=6, closed=True)
         for k in range(5):
-            B.box((1.0, 0.7, 20), (s * 26 + (k - 2) * 2.6, -17.3 + abs(k - 2) ** 2 * 0.35, 15), "stage_brass", bevel=0.3)
+            B.box((1.0, 0.7, 20), (s * PIER + (k - 2) * 2.6, -17.3 + abs(k - 2) ** 2 * 0.35, 15), "stage_brass", bevel=0.3)
     B.prism(slab(X, Y), 30.4, 35.2, "stage_red", bevel=0.5)
     B.tube([(x, y, 30.9) for x, y in slab(X + 0.3, Y + 0.3)], 0.95, "stage_brass", sides=6, closed=True)
     B.tube([(x, y, 35.4) for x, y in slab(X + 0.2, Y + 0.2)], 1.15, "stage_brass", sides=6, closed=True)

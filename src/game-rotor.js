@@ -92,7 +92,7 @@ export class GameRotor extends Game {
   _boats() {
     if (!this.phys) return;
     this.phys.movers.length = 0;
-    this.boats = [0.25, 0.72].map((s, i) => ({ s, dir: i ? -1 : 1, hp: 3, out: 0, m: this.phys.addMover({ id: `boat${i}`, x: 0, y: 0, r: 13, e: 0.5 }) }));
+    this.boats = [[0.2, 0.5], [0.6, 0.93]].map(([lo, hi], i) => ({ s: (lo + hi) / 2, lo, hi, dir: i ? -1 : 1, hp: 3, out: 0, m: this.phys.addMover({ id: `boat${i}`, x: 0, y: 0, r: 13, e: 0.5 }) }));
     this._sail(0);
   }
 
@@ -108,7 +108,7 @@ export class GameRotor extends Game {
     for (const b of this.boats) {
       if (b.out > 0) { b.out -= dt; b.m.on = b.out <= 0; if (b.m.on) b.hp = 3; }
       b.s += b.dir * dt * 0.05;
-      if (b.s > 0.93 || b.s < 0.2) { b.dir = -b.dir; b.s = Math.max(0.2, Math.min(0.93, b.s)); }
+      if (b.s > b.hi || b.s < b.lo) { b.dir = -b.dir; b.s = Math.max(b.lo, Math.min(b.hi, b.s)); } // each patrols its own reach
       const [x, y, a] = this._river(b.s);
       b.m.x = x * MM; b.m.y = y * MM; b.a = a;
     }

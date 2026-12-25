@@ -37,8 +37,6 @@ export function installRotor(R, find) {
         gl_FragColor=vec4(c*(0.35+0.65*uGi),0.9*ends*smoothstep(1.0,0.93,abs(x)+0.1*(a-0.5))); }` })));
   river.renderOrder = 1;
   X.river = river;
-  // warm light in the tunnel, brighter while somebody is down there
-  X.lamp = add(new THREE.PointLight(tok('--lantern', '#ffb45a'), 0.02, 0.2, 1.6)); const T = R.L.rotor.tunnel; R.wmm((T.x0 + T.x1) / 2, T.y0 + 78, -8, X.lamp.position);
   X.boats = [0, 1].map((i) => find(`boat_${i}`)); X.sink = [0, 0]; X.rock = [0, 0];
   // ---- flight gear
   const rope = new THREE.CylinderGeometry(0.0006, 0.0006, 1, 5); rope.translate(0, 0.5, 0);
@@ -71,7 +69,6 @@ export function frameRotor(R, X, dt, game) {
   });
   const down = game.phys.balls.some((q) => q.level === 0);
   X.lampK = (X.lampK || 0) + ((down ? 1 : 0) - (X.lampK || 0)) * Math.min(1, dt * 3);
-  X.lamp.intensity = (0.013 + 0.012 * X.lampK) * (1 + 0.06 * Math.sin(t * 11) + 0.05 * Math.sin(t * 7.3));
   R.glow('tunnel_lamp_glow', 0.8 + 0.7 * X.lampK + 0.1 * Math.sin(t * 11));
   // helicopter: flown, on the winch, or left to the renderer's idle animation
   const act = f || w;
